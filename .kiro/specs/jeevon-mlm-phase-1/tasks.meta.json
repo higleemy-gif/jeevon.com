@@ -1,0 +1,125 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add the pinned test dependencies and test scripts": [
+      {
+        "executionId": "b5da9c63-9eb5-46bf-923a-5961a533a874",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794213194319
+      },
+      {
+        "executionId": "b5da9c63-9eb5-46bf-923a-5961a533a874",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794214168046
+      }
+    ],
+    "1.3 Capture the landing-page baseline snapshot": [
+      {
+        "executionId": "b5da9c63-9eb5-46bf-923a-5961a533a874",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794214215982
+      },
+      {
+        "executionId": "b5da9c63-9eb5-46bf-923a-5961a533a874",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794214837400
+      }
+    ],
+    "1.2 Write the database test fixtures": [
+      {
+        "executionId": "3462fa65-24e7-41f9-8b85-8ac8cf0cd316",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794219712049
+      },
+      {
+        "executionId": "258170bf-fea2-4784-a41c-fdb339e1eddb",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794238284983
+      }
+    ],
+    "2.1 Write the schema block of `supabase/migrations/20261101000000_mlm_phase_1.sql`": [
+      {
+        "executionId": "3462fa65-24e7-41f9-8b85-8ac8cf0cd316",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794221356047
+      }
+    ],
+    "1. Set up the test harness and database fixtures": [
+      {
+        "executionId": "258170bf-fea2-4784-a41c-fdb339e1eddb",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794238285171
+      }
+    ],
+    "3.1 Add the five security-definer helpers": [
+      {
+        "executionId": "258170bf-fea2-4784-a41c-fdb339e1eddb",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794238301915
+      },
+      {
+        "executionId": "35df18e7-a47e-4348-ac93-a8ad929e0829",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794245081373
+      }
+    ],
+    "3.2 Add the `members` invariant triggers": [
+      {
+        "executionId": "35df18e7-a47e-4348-ac93-a8ad929e0829",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794245082403
+      }
+    ],
+    "3.3 Add the `epins` and `pin_history` triggers": [
+      {
+        "executionId": "ba694be2-c1e7-4226-8c13-4154b60b220f",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794247419763
+      },
+      {
+        "executionId": "bcee6ab8-9dfc-4425-b975-125f1aa9274f",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794284693714
+      },
+      {
+        "executionId": "bcee6ab8-9dfc-4425-b975-125f1aa9274f",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794284710295
+      },
+      {
+        "executionId": "b0da2ee5-d545-424f-94f8-0759593ebfb4",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794288414015
+      }
+    ],
+    "17.1 Write the shared library modules": [
+      {
+        "executionId": "b0da2ee5-d545-424f-94f8-0759593ebfb4",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794288414163
+      },
+      {
+        "executionId": "b0da2ee5-d545-424f-94f8-0759593ebfb4",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794291352533
+      }
+    ],
+    "23.1 Write `DashboardLayout.jsx` and `Overview.jsx`": [
+      {
+        "executionId": "b0da2ee5-d545-424f-94f8-0759593ebfb4",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794291128006
+      },
+      {
+        "executionId": "b0da2ee5-d545-424f-94f8-0759593ebfb4",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794291366579
+      },
+      {
+        "executionId": "b0da2ee5-d545-424f-94f8-0759593ebfb4",
+        "chatSessionId": "sess_992f32b4-a56a-460f-adbb-96fdebebd1f9",
+        "timestamp": 1794291372508
+      }
+    ]
+  }
+}

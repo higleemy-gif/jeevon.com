@@ -195,3 +195,143 @@ export function WhatsAppIcon(props) {
     </Icon>
   )
 }
+
+/* -------------------------------------------------------------------------- */
+/* Dashboard and admin                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Appended for the member dashboard and the administrator console. Same 24x24
+ * stroke treatment through the same `<Icon>` wrapper as everything above, so no
+ * new icon idiom and no icon dependency. The existing icons are untouched.
+ */
+
+/** Copy the referral link to the clipboard. */
+export function CopyIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="9" y="9" width="11" height="11" rx="2.5" />
+      <path d="M15 6.5V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" />
+    </Icon>
+  )
+}
+
+/** Reveal a masked E-PIN code. */
+export function EyeIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M2.5 12S6 6.5 12 6.5 21.5 12 21.5 12S18 17.5 12 17.5 2.5 12 2.5 12Z" />
+      <circle cx="12" cy="12" r="2.8" />
+    </Icon>
+  )
+}
+
+/** Hide a revealed E-PIN code. */
+export function EyeOffIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4.5 20 20" />
+      <path d="M9.6 6.9A9.6 9.6 0 0 1 12 6.5c6 0 9.5 5.5 9.5 5.5a16 16 0 0 1-2.8 3.3" />
+      <path d="M6.3 8.5A15.6 15.6 0 0 0 2.5 12S6 17.5 12 17.5a9.7 9.7 0 0 0 3-.46" />
+      <path d="M9.6 9.9a2.8 2.8 0 0 0 3.9 3.9" />
+    </Icon>
+  )
+}
+
+/** Upload a KYC document. */
+export function UploadIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 16V5" />
+      <path d="m8 9 4-4 4 4" />
+      <path d="M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11A2.5 2.5 0 0 0 20 17.5V15" />
+    </Icon>
+  )
+}
+
+/** Export a CSV. */
+export function DownloadIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M12 5v11" />
+      <path d="m8 12 4 4 4-4" />
+      <path d="M4 15v2.5A2.5 2.5 0 0 0 6.5 20h11A2.5 2.5 0 0 0 20 17.5V15" />
+    </Icon>
+  )
+}
+
+/** Filter and search controls. */
+export function SearchIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="m16 16 4 4" />
+    </Icon>
+  )
+}
+
+/** The locked tree state, for a member who has not activated yet. */
+export function LockIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="5" y="10.5" width="14" height="9.5" rx="2.5" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+      <path d="M12 14v2.5" />
+    </Icon>
+  )
+}
+
+/** The earnings wallet placeholder. */
+export function WalletIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="3.5" y="6.5" width="17" height="12" rx="3" />
+      <path d="M3.5 10.5h17" />
+      <path d="M16.5 14.5h1.5" />
+    </Icon>
+  )
+}
+
+/** The genealogy tree. */
+export function TreeIcon(props) {
+  return (
+    <Icon {...props}>
+      <rect x="9.5" y="3.5" width="5" height="4" rx="1.2" />
+      <rect x="3.5" y="16.5" width="5" height="4" rx="1.2" />
+      <rect x="15.5" y="16.5" width="5" height="4" rx="1.2" />
+      <path d="M12 7.5v4M6 16.5v-2.5h12v2.5" />
+    </Icon>
+  )
+}
+
+/** The E-PIN wallet. */
+export function TicketIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 8.5A2 2 0 0 1 5.5 6.5h13a2 2 0 0 1 2 2v1.3a2.2 2.2 0 0 0 0 4.4v1.3a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-1.3a2.2 2.2 0 0 0 0-4.4Z" />
+      <path d="M9.5 10v4" />
+    </Icon>
+  )
+}
+
+/** Members, used by the direct-referrals and admin member list links. */
+export function UsersIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="9.5" cy="9" r="3.2" />
+      <path d="M4 19.5a5.5 5.5 0 0 1 11 0" />
+      <path d="M16 7.1a3 3 0 0 1 0 5.8" />
+      <path d="M17.2 15.4a5.5 5.5 0 0 1 2.8 4.1" />
+    </Icon>
+  )
+}
+
+/** The member profile. */
+export function UserIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="8.5" r="3.6" />
+      <path d="M5.5 20a6.5 6.5 0 0 1 13 0" />
+    </Icon>
+  )
+}

@@ -1,0 +1,2288 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`landing page (R2.2 baseline) > renders the full page identically to the committed baseline 1`] = `
+<div>
+  <a
+    class="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[60] focus:rounded-full focus:bg-sage-600 focus:px-5 focus:py-3 focus:text-sm focus:font-semibold focus:text-ivory"
+    href="#products"
+  >
+    Skip to products
+  </a>
+  <header
+    class="sticky top-0 z-50 transition-colors duration-300 border-b border-transparent"
+  >
+    <div
+      class="container-page flex h-24 items-center justify-between gap-4 sm:h-28"
+    >
+      <a
+        class="flex shrink-0 items-center rounded-sm transition-opacity hover:opacity-80"
+        href="#top"
+      >
+        <img
+          alt="Jeevon — Care, Nurture, Empower"
+          class="h-16 w-auto mix-blend-multiply sm:h-20"
+          height="320"
+          src="/logo.png"
+          width="461"
+        />
+      </a>
+      <nav
+        aria-label="Main"
+        class="hidden items-center gap-9 md:flex"
+      >
+        <a
+          class="relative rounded-sm py-1 text-sm font-medium text-ink-soft transition-colors hover:text-ink after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-sage-500 after:transition-transform after:duration-300 hover:after:scale-x-100"
+          href="#products"
+        >
+          Products
+        </a>
+        <a
+          class="relative rounded-sm py-1 text-sm font-medium text-ink-soft transition-colors hover:text-ink after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-sage-500 after:transition-transform after:duration-300 hover:after:scale-x-100"
+          href="#about"
+        >
+          About
+        </a>
+        <a
+          class="relative rounded-sm py-1 text-sm font-medium text-ink-soft transition-colors hover:text-ink after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-sage-500 after:transition-transform after:duration-300 hover:after:scale-x-100"
+          href="#contact"
+        >
+          Contact
+        </a>
+        <a
+          class="rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700 hover:shadow-lift"
+          data-discover="true"
+          href="/register"
+        >
+          Join Now
+        </a>
+        <a
+          class="text-sm font-medium text-ink-soft transition-colors hover:text-ink"
+          data-discover="true"
+          href="/login"
+        >
+          Sign in
+        </a>
+      </nav>
+      <button
+        aria-controls="mobile-nav"
+        aria-expanded="false"
+        aria-label="Open menu"
+        class="grid size-11 place-items-center rounded-full text-ink transition-colors hover:bg-cream md:hidden"
+        type="button"
+      >
+        <svg
+          aria-hidden="true"
+          class="size-6"
+          fill="none"
+          focusable="false"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          stroke-width="1.5"
+          viewBox="0 0 24 24"
+        >
+          <path
+            d="M4 7h16M4 12h16M4 17h16"
+          />
+        </svg>
+      </button>
+    </div>
+    <div
+      class="border-t border-sand/70 bg-ivory/95 backdrop-blur-md md:hidden"
+      hidden=""
+      id="mobile-nav"
+    >
+      <nav
+        aria-label="Main"
+        class="container-page flex flex-col gap-1 py-4"
+      >
+        <a
+          class="rounded-xl px-2 py-3 text-base font-medium text-ink-soft transition-colors hover:bg-cream hover:text-ink"
+          href="#products"
+        >
+          Products
+        </a>
+        <a
+          class="rounded-xl px-2 py-3 text-base font-medium text-ink-soft transition-colors hover:bg-cream hover:text-ink"
+          href="#about"
+        >
+          About
+        </a>
+        <a
+          class="rounded-xl px-2 py-3 text-base font-medium text-ink-soft transition-colors hover:bg-cream hover:text-ink"
+          href="#contact"
+        >
+          Contact
+        </a>
+        <a
+          class="mt-2 rounded-full bg-sage-600 px-5 py-3 text-center text-base font-semibold text-ivory transition-colors hover:bg-sage-700"
+          data-discover="true"
+          href="/register"
+        >
+          Join Now
+        </a>
+        <a
+          class="rounded-full border border-sand px-5 py-3 text-center text-base font-semibold text-ink transition-colors hover:bg-cream"
+          data-discover="true"
+          href="/login"
+        >
+          Sign in
+        </a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    <section
+      class="relative overflow-hidden"
+      id="top"
+    >
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-0 -z-10"
+      >
+        <div
+          class="absolute -top-32 -left-24 size-[28rem] rounded-full bg-sage-100/70 blur-3xl"
+        />
+        <div
+          class="absolute top-40 -right-20 size-[24rem] rounded-full bg-blush-100/70 blur-3xl"
+        />
+      </div>
+      <div
+        class="container-page grid items-center gap-14 py-16 sm:py-20 lg:grid-cols-[1.05fr_1fr] lg:gap-16 lg:py-28"
+      >
+        <div>
+          <div
+            class="reveal inline-flex items-center gap-2 rounded-full border border-sage-200 bg-sage-50 px-4 py-1.5 text-xs font-semibold tracking-wide text-sage-700 uppercase"
+            data-revealed="true"
+          >
+            <span
+              class="size-1.5 rounded-full bg-sage-500"
+            />
+            New — barrier care range
+          </div>
+          <h1
+            class="reveal mt-6 text-5xl leading-[1.05] sm:text-6xl lg:text-7xl"
+            data-revealed="true"
+            style="transition-delay: 80ms;"
+          >
+            Skincare that is 
+            <em
+              class="italic text-sage-600"
+            >
+              clean
+            </em>
+            , healthcare that is honest.
+          </h1>
+          <p
+            class="reveal mt-6 max-w-xl text-lg leading-relaxed text-ink-soft text-pretty"
+            data-revealed="true"
+            style="transition-delay: 160ms;"
+          >
+            Short ingredient lists, dermatologist-tested formulas and everyday health essentials you can actually trust. Sourced genuine, shipped fresh, delivered to your doorstep.
+          </p>
+          <div
+            class="reveal mt-9 flex flex-wrap items-center gap-3"
+            data-revealed="true"
+            style="transition-delay: 240ms;"
+          >
+            <a
+              class="group inline-flex items-center gap-2 rounded-full bg-sage-600 px-7 py-3.5 text-base font-semibold text-ivory shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700 hover:shadow-lift"
+              data-discover="true"
+              href="/register"
+            >
+              Join Now
+              <svg
+                aria-hidden="true"
+                class="size-5 transition-transform duration-300 group-hover:translate-x-1"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 12h15M13 6l6 6-6 6"
+                />
+              </svg>
+            </a>
+            <a
+              class="inline-flex items-center gap-2 rounded-full border border-sand bg-ivory px-7 py-3.5 text-base font-semibold text-ink transition-all duration-300 hover:-translate-y-0.5 hover:border-sage-300 hover:bg-cream"
+              href="#products"
+            >
+              Browse products
+            </a>
+          </div>
+          <ul
+            class="reveal mt-12 flex flex-wrap gap-x-8 gap-y-4"
+            data-revealed="true"
+            style="transition-delay: 320ms;"
+          >
+            <li
+              class="flex items-center gap-2.5 text-sm text-ink-soft"
+            >
+              <svg
+                aria-hidden="true"
+                class="size-5 text-sage-500"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 8.5 4.1-.9 7-4.3 7-8.5V6l-7-3Z"
+                />
+                <path
+                  d="m9.2 12 2 2 3.6-3.8"
+                />
+              </svg>
+              100% genuine
+            </li>
+            <li
+              class="flex items-center gap-2.5 text-sm text-ink-soft"
+            >
+              <svg
+                aria-hidden="true"
+                class="size-5 text-sage-500"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 3.5c3 3.4 5.5 6.2 5.5 9.2a5.5 5.5 0 0 1-11 0c0-3 2.5-5.8 5.5-9.2Z"
+                />
+                <path
+                  d="M9.5 14.2a2.8 2.8 0 0 0 2.8 2.8"
+                />
+              </svg>
+              Dermatologist-safe
+            </li>
+          </ul>
+        </div>
+        <div
+          class="reveal relative"
+          data-revealed="true"
+          style="transition-delay: 200ms;"
+        >
+          <div
+            class="overflow-hidden rounded-[2rem] shadow-soft ring-1 ring-sand/70"
+          >
+            <svg
+              aria-label="Skincare bottles and botanicals arranged on a soft background"
+              class="aspect-4/5 size-full"
+              role="img"
+              viewBox="0 0 520 600"
+            >
+              <defs>
+                <lineargradient
+                  id="hero-bg"
+                  x1="0"
+                  x2="0.8"
+                  y1="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stop-color="#f8e8e1"
+                  />
+                  <stop
+                    offset="55%"
+                    stop-color="#f5f1ea"
+                  />
+                  <stop
+                    offset="100%"
+                    stop-color="#e3eadf"
+                  />
+                </lineargradient>
+                <lineargradient
+                  id="hero-bottle"
+                  x1="0"
+                  x2="1"
+                  y1="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stop-color="#6e8a6c"
+                  />
+                  <stop
+                    offset="100%"
+                    stop-color="#455b44"
+                  />
+                </lineargradient>
+                <lineargradient
+                  id="hero-jar"
+                  x1="0"
+                  x2="1"
+                  y1="0"
+                  y2="1"
+                >
+                  <stop
+                    offset="0%"
+                    stop-color="#e4b6a5"
+                  />
+                  <stop
+                    offset="100%"
+                    stop-color="#c4796a"
+                  />
+                </lineargradient>
+              </defs>
+              <rect
+                fill="url(#hero-bg)"
+                height="600"
+                width="520"
+              />
+              <circle
+                cx="372"
+                cy="150"
+                fill="#fcfaf7"
+                opacity="0.5"
+                r="118"
+              />
+              <circle
+                cx="120"
+                cy="470"
+                fill="#fcfaf7"
+                opacity="0.35"
+                r="96"
+              />
+              <g
+                fill="none"
+                opacity="0.5"
+                stroke="#577256"
+                stroke-linecap="round"
+                stroke-width="2.5"
+              >
+                <path
+                  d="M88 300c0-70 34-120 92-150"
+                />
+                <path
+                  d="M118 262c-22-10-34-30-34-54 26 2 44 18 50 42"
+                />
+                <path
+                  d="M150 222c-16-18-20-40-12-62 22 12 32 32 28 56"
+                />
+              </g>
+              <g
+                fill="none"
+                opacity="0.45"
+                stroke="#8aa585"
+                stroke-linecap="round"
+                stroke-width="2"
+              >
+                <path
+                  d="M452 520c0-58-24-100-66-128"
+                />
+                <path
+                  d="M426 452c20-6 32-22 34-44-22 0-38 12-44 32"
+                />
+              </g>
+              <path
+                d="M40 470h440"
+                opacity="0.7"
+                stroke="#d9cfbf"
+                stroke-width="2"
+              />
+              <g>
+                <rect
+                  fill="url(#hero-bottle)"
+                  height="234"
+                  rx="28"
+                  width="104"
+                  x="196"
+                  y="236"
+                />
+                <rect
+                  fill="#2b382a"
+                  height="48"
+                  rx="8"
+                  width="40"
+                  x="228"
+                  y="190"
+                />
+                <rect
+                  fill="#2b382a"
+                  height="26"
+                  rx="13"
+                  width="60"
+                  x="218"
+                  y="168"
+                />
+                <rect
+                  fill="#fcfaf7"
+                  height="112"
+                  opacity="0.9"
+                  rx="10"
+                  width="64"
+                  x="216"
+                  y="300"
+                />
+                <path
+                  d="M232 332h32M232 352h24M232 372h30"
+                  stroke="#577256"
+                  stroke-linecap="round"
+                  stroke-width="4"
+                />
+                <rect
+                  fill="#fcfaf7"
+                  height="150"
+                  opacity="0.18"
+                  rx="6"
+                  width="12"
+                  x="208"
+                  y="256"
+                />
+              </g>
+              <g>
+                <rect
+                  fill="url(#hero-jar)"
+                  height="124"
+                  rx="30"
+                  width="118"
+                  x="316"
+                  y="346"
+                />
+                <rect
+                  fill="#8f4f42"
+                  height="36"
+                  rx="16"
+                  width="138"
+                  x="306"
+                  y="316"
+                />
+                <rect
+                  fill="#fcfaf7"
+                  height="54"
+                  opacity="0.9"
+                  rx="10"
+                  width="74"
+                  x="338"
+                  y="382"
+                />
+                <path
+                  d="M356 404h38M356 420h26"
+                  stroke="#c4796a"
+                  stroke-linecap="round"
+                  stroke-width="4"
+                />
+              </g>
+              <g>
+                <rect
+                  fill="#a8bfa3"
+                  height="94"
+                  rx="20"
+                  width="80"
+                  x="88"
+                  y="376"
+                />
+                <rect
+                  fill="#455b44"
+                  height="26"
+                  rx="6"
+                  width="32"
+                  x="112"
+                  y="352"
+                />
+                <rect
+                  fill="#fcfaf7"
+                  height="42"
+                  opacity="0.9"
+                  rx="8"
+                  width="48"
+                  x="104"
+                  y="402"
+                />
+                <circle
+                  cx="120"
+                  cy="418"
+                  fill="#6e8a6c"
+                  r="6"
+                />
+                <circle
+                  cx="136"
+                  cy="418"
+                  fill="#6e8a6c"
+                  r="6"
+                />
+                <path
+                  d="M114 434h28"
+                  stroke="#6e8a6c"
+                  stroke-linecap="round"
+                  stroke-width="3.5"
+                />
+              </g>
+              <g
+                fill="#2b382a"
+                opacity="0.12"
+              >
+                <ellipse
+                  cx="248"
+                  cy="474"
+                  rx="62"
+                  ry="8"
+                />
+                <ellipse
+                  cx="375"
+                  cy="474"
+                  rx="66"
+                  ry="8"
+                />
+                <ellipse
+                  cx="128"
+                  cy="474"
+                  rx="46"
+                  ry="7"
+                />
+              </g>
+            </svg>
+          </div>
+          <div
+            class="absolute -bottom-5 left-4 flex items-center gap-3 rounded-2xl border border-sand/80 bg-ivory/95 px-4 py-3 shadow-lift backdrop-blur-sm sm:left-8"
+          >
+            <span
+              class="grid size-10 place-items-center rounded-full bg-blush-100 text-blush-500"
+            >
+              <svg
+                aria-hidden="true"
+                class="size-5"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 8.5 4.1-.9 7-4.3 7-8.5V6l-7-3Z"
+                />
+                <path
+                  d="m9.2 12 2 2 3.6-3.8"
+                />
+              </svg>
+            </span>
+            <span
+              class="text-sm leading-tight"
+            >
+              <span
+                class="block font-semibold text-ink"
+              >
+                Lab tested batches
+              </span>
+              <span
+                class="block text-ink-soft"
+              >
+                Reports with every order
+              </span>
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section
+      class="scroll-mt-32 border-t border-sand/60 bg-cream/40 py-20 sm:py-24"
+      id="products"
+    >
+      <div
+        class="container-page"
+      >
+        <div
+          class="mx-auto max-w-2xl text-center"
+        >
+          <p
+            class="reveal text-xs font-semibold tracking-[0.18em] text-sage-600 uppercase"
+            data-revealed="true"
+          >
+            The range
+          </p>
+          <h2
+            class="reveal mt-4 text-4xl sm:text-5xl"
+            data-revealed="true"
+            style="transition-delay: 60ms;"
+          >
+            Everything in one calm routine
+          </h2>
+          <p
+            class="reveal mt-4 text-lg leading-relaxed text-ink-soft"
+            data-revealed="true"
+            style="transition-delay: 120ms;"
+          >
+            Six essentials across skincare and healthcare. Pick one to pre-fill the order form — we will confirm every detail with you before dispatch.
+          </p>
+        </div>
+        <div
+          class="mt-12 grid gap-6 sm:mt-14 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8"
+        >
+          <div
+            class="reveal h-full"
+            data-revealed="true"
+          >
+            <article
+              class="group flex h-full flex-col overflow-hidden rounded-3xl border bg-ivory transition-all duration-300 hover:-translate-y-1 hover:shadow-lift border-sand/80 shadow-soft"
+            >
+              <div
+                class="relative aspect-square overflow-hidden bg-cream"
+              >
+                <div
+                  class="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+                >
+                  <svg
+                    aria-label="Calm Barrier Serum — placeholder illustration"
+                    class="size-full "
+                    role="img"
+                    viewBox="0 0 200 200"
+                  >
+                    <defs>
+                      <lineargradient
+                        id="product-bg-0"
+                        x1="0"
+                        x2="1"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stop-color="#e3eadf"
+                        />
+                        <stop
+                          offset="100%"
+                          stop-color="#c7d6c2"
+                        />
+                      </lineargradient>
+                    </defs>
+                    <rect
+                      fill="url(#product-bg-0)"
+                      height="200"
+                      width="200"
+                    />
+                    <circle
+                      cx="100"
+                      cy="104"
+                      fill="#fcfaf7"
+                      opacity="0.45"
+                      r="62"
+                    />
+                    <g>
+                      <rect
+                        fill="#577256"
+                        height="86"
+                        opacity="0.92"
+                        rx="12"
+                        width="44"
+                        x="78"
+                        y="74"
+                      />
+                      <rect
+                        fill="#374835"
+                        height="22"
+                        rx="4"
+                        width="20"
+                        x="90"
+                        y="56"
+                      />
+                      <rect
+                        fill="#374835"
+                        height="12"
+                        rx="6"
+                        width="28"
+                        x="86"
+                        y="46"
+                      />
+                      <rect
+                        fill="#fcfaf7"
+                        height="36"
+                        opacity="0.85"
+                        rx="4"
+                        width="28"
+                        x="86"
+                        y="100"
+                      />
+                      <path
+                        d="M93 112h14M93 120h10"
+                        stroke="#577256"
+                        stroke-linecap="round"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                    <ellipse
+                      cx="100"
+                      cy="166"
+                      fill="#374835"
+                      opacity="0.14"
+                      rx="42"
+                      ry="6"
+                    />
+                  </svg>
+                </div>
+                <span
+                  class="absolute top-4 left-4 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset bg-sage-100 text-sage-700 ring-sage-200"
+                >
+                  Skincare
+                </span>
+              </div>
+              <div
+                class="flex flex-1 flex-col p-6"
+              >
+                <h3
+                  class="text-xl leading-snug"
+                >
+                  Calm Barrier Serum
+                </h3>
+                <p
+                  class="mt-2.5 flex-1 text-sm leading-relaxed text-ink-soft"
+                >
+                  A lightweight niacinamide + ceramide serum that calms redness and rebuilds a tired skin barrier.
+                </p>
+                <div
+                  class="mt-6 flex items-end justify-between gap-4"
+                >
+                  <p
+                    class="text-lg font-semibold text-ink"
+                  >
+                    ₹2,999
+                  </p>
+                  <button
+                    aria-label="Order Calm Barrier Serum — select it in the order form"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
+                    type="button"
+                  >
+                    Order
+                    <svg
+                      aria-hidden="true"
+                      class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                      fill="none"
+                      focusable="false"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M4 12h15M13 6l6 6-6 6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div
+            class="reveal h-full"
+            data-revealed="true"
+            style="transition-delay: 90ms;"
+          >
+            <article
+              class="group flex h-full flex-col overflow-hidden rounded-3xl border bg-ivory transition-all duration-300 hover:-translate-y-1 hover:shadow-lift border-sand/80 shadow-soft"
+            >
+              <div
+                class="relative aspect-square overflow-hidden bg-cream"
+              >
+                <div
+                  class="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+                >
+                  <svg
+                    aria-label="Dew Hydrating Moisturiser — placeholder illustration"
+                    class="size-full "
+                    role="img"
+                    viewBox="0 0 200 200"
+                  >
+                    <defs>
+                      <lineargradient
+                        id="product-bg-1"
+                        x1="0"
+                        x2="1"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stop-color="#f8e8e1"
+                        />
+                        <stop
+                          offset="100%"
+                          stop-color="#f0d2c6"
+                        />
+                      </lineargradient>
+                    </defs>
+                    <rect
+                      fill="url(#product-bg-1)"
+                      height="200"
+                      width="200"
+                    />
+                    <circle
+                      cx="100"
+                      cy="104"
+                      fill="#fcfaf7"
+                      opacity="0.45"
+                      r="62"
+                    />
+                    <g>
+                      <rect
+                        fill="#c4796a"
+                        height="62"
+                        opacity="0.92"
+                        rx="16"
+                        width="68"
+                        x="66"
+                        y="96"
+                      />
+                      <rect
+                        fill="#8f4f42"
+                        height="24"
+                        rx="10"
+                        width="80"
+                        x="60"
+                        y="78"
+                      />
+                      <rect
+                        fill="#fcfaf7"
+                        height="26"
+                        opacity="0.85"
+                        rx="4"
+                        width="36"
+                        x="82"
+                        y="118"
+                      />
+                      <path
+                        d="M90 128h20M90 136h13"
+                        stroke="#c4796a"
+                        stroke-linecap="round"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                    <ellipse
+                      cx="100"
+                      cy="166"
+                      fill="#8f4f42"
+                      opacity="0.14"
+                      rx="42"
+                      ry="6"
+                    />
+                  </svg>
+                </div>
+                <span
+                  class="absolute top-4 left-4 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset bg-sage-100 text-sage-700 ring-sage-200"
+                >
+                  Skincare
+                </span>
+              </div>
+              <div
+                class="flex flex-1 flex-col p-6"
+              >
+                <h3
+                  class="text-xl leading-snug"
+                >
+                  Dew Hydrating Moisturiser
+                </h3>
+                <p
+                  class="mt-2.5 flex-1 text-sm leading-relaxed text-ink-soft"
+                >
+                  Oil-free gel-cream with hyaluronic acid for 24-hour comfort. Sits beautifully under sunscreen.
+                </p>
+                <div
+                  class="mt-6 flex items-end justify-between gap-4"
+                >
+                  <p
+                    class="text-lg font-semibold text-ink"
+                  >
+                    ₹2,999
+                  </p>
+                  <button
+                    aria-label="Order Dew Hydrating Moisturiser — select it in the order form"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
+                    type="button"
+                  >
+                    Order
+                    <svg
+                      aria-hidden="true"
+                      class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                      fill="none"
+                      focusable="false"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M4 12h15M13 6l6 6-6 6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div
+            class="reveal h-full"
+            data-revealed="true"
+            style="transition-delay: 180ms;"
+          >
+            <article
+              class="group flex h-full flex-col overflow-hidden rounded-3xl border bg-ivory transition-all duration-300 hover:-translate-y-1 hover:shadow-lift border-sand/80 shadow-soft"
+            >
+              <div
+                class="relative aspect-square overflow-hidden bg-cream"
+              >
+                <div
+                  class="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+                >
+                  <svg
+                    aria-label="Everyday Mineral Sunscreen SPF 50 — placeholder illustration"
+                    class="size-full "
+                    role="img"
+                    viewBox="0 0 200 200"
+                  >
+                    <defs>
+                      <lineargradient
+                        id="product-bg-2"
+                        x1="0"
+                        x2="1"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stop-color="#f5f1ea"
+                        />
+                        <stop
+                          offset="100%"
+                          stop-color="#e9e2d6"
+                        />
+                      </lineargradient>
+                    </defs>
+                    <rect
+                      fill="url(#product-bg-2)"
+                      height="200"
+                      width="200"
+                    />
+                    <circle
+                      cx="100"
+                      cy="104"
+                      fill="#fcfaf7"
+                      opacity="0.45"
+                      r="62"
+                    />
+                    <g>
+                      <rect
+                        fill="#6e8a6c"
+                        height="80"
+                        opacity="0.92"
+                        rx="14"
+                        width="56"
+                        x="72"
+                        y="80"
+                      />
+                      <rect
+                        fill="#2b382a"
+                        height="20"
+                        rx="5"
+                        width="28"
+                        x="86"
+                        y="62"
+                      />
+                      <rect
+                        fill="#fcfaf7"
+                        height="40"
+                        opacity="0.85"
+                        rx="4"
+                        width="36"
+                        x="82"
+                        y="104"
+                      />
+                      <circle
+                        cx="94"
+                        cy="118"
+                        fill="#6e8a6c"
+                        r="4.5"
+                      />
+                      <circle
+                        cx="107"
+                        cy="118"
+                        fill="#6e8a6c"
+                        r="4.5"
+                      />
+                      <path
+                        d="M90 132h20"
+                        stroke="#6e8a6c"
+                        stroke-linecap="round"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                    <ellipse
+                      cx="100"
+                      cy="166"
+                      fill="#2b382a"
+                      opacity="0.14"
+                      rx="42"
+                      ry="6"
+                    />
+                  </svg>
+                </div>
+                <span
+                  class="absolute top-4 left-4 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset bg-sage-100 text-sage-700 ring-sage-200"
+                >
+                  Skincare
+                </span>
+              </div>
+              <div
+                class="flex flex-1 flex-col p-6"
+              >
+                <h3
+                  class="text-xl leading-snug"
+                >
+                  Everyday Mineral Sunscreen SPF 50
+                </h3>
+                <p
+                  class="mt-2.5 flex-1 text-sm leading-relaxed text-ink-soft"
+                >
+                  Broad-spectrum mineral protection with zero white cast. Fragrance-free and reef-safe.
+                </p>
+                <div
+                  class="mt-6 flex items-end justify-between gap-4"
+                >
+                  <p
+                    class="text-lg font-semibold text-ink"
+                  >
+                    ₹2,999
+                  </p>
+                  <button
+                    aria-label="Order Everyday Mineral Sunscreen SPF 50 — select it in the order form"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
+                    type="button"
+                  >
+                    Order
+                    <svg
+                      aria-hidden="true"
+                      class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                      fill="none"
+                      focusable="false"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M4 12h15M13 6l6 6-6 6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div
+            class="reveal h-full"
+            data-revealed="true"
+          >
+            <article
+              class="group flex h-full flex-col overflow-hidden rounded-3xl border bg-ivory transition-all duration-300 hover:-translate-y-1 hover:shadow-lift border-sand/80 shadow-soft"
+            >
+              <div
+                class="relative aspect-square overflow-hidden bg-cream"
+              >
+                <div
+                  class="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+                >
+                  <svg
+                    aria-label="Daily Immunity Complex — placeholder illustration"
+                    class="size-full "
+                    role="img"
+                    viewBox="0 0 200 200"
+                  >
+                    <defs>
+                      <lineargradient
+                        id="product-bg-3"
+                        x1="0"
+                        x2="1"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stop-color="#e3eadf"
+                        />
+                        <stop
+                          offset="100%"
+                          stop-color="#c7d6c2"
+                        />
+                      </lineargradient>
+                    </defs>
+                    <rect
+                      fill="url(#product-bg-3)"
+                      height="200"
+                      width="200"
+                    />
+                    <circle
+                      cx="100"
+                      cy="104"
+                      fill="#fcfaf7"
+                      opacity="0.45"
+                      r="62"
+                    />
+                    <g>
+                      <rect
+                        fill="#577256"
+                        height="86"
+                        opacity="0.92"
+                        rx="12"
+                        width="44"
+                        x="78"
+                        y="74"
+                      />
+                      <rect
+                        fill="#374835"
+                        height="22"
+                        rx="4"
+                        width="20"
+                        x="90"
+                        y="56"
+                      />
+                      <rect
+                        fill="#374835"
+                        height="12"
+                        rx="6"
+                        width="28"
+                        x="86"
+                        y="46"
+                      />
+                      <rect
+                        fill="#fcfaf7"
+                        height="36"
+                        opacity="0.85"
+                        rx="4"
+                        width="28"
+                        x="86"
+                        y="100"
+                      />
+                      <path
+                        d="M93 112h14M93 120h10"
+                        stroke="#577256"
+                        stroke-linecap="round"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                    <ellipse
+                      cx="100"
+                      cy="166"
+                      fill="#374835"
+                      opacity="0.14"
+                      rx="42"
+                      ry="6"
+                    />
+                  </svg>
+                </div>
+                <span
+                  class="absolute top-4 left-4 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset bg-blush-100 text-blush-500 ring-blush-200"
+                >
+                  Healthcare
+                </span>
+              </div>
+              <div
+                class="flex flex-1 flex-col p-6"
+              >
+                <h3
+                  class="text-xl leading-snug"
+                >
+                  Daily Immunity Complex
+                </h3>
+                <p
+                  class="mt-2.5 flex-1 text-sm leading-relaxed text-ink-soft"
+                >
+                  Vitamin C, zinc and elderberry in one capsule to support everyday immune health.
+                </p>
+                <div
+                  class="mt-6 flex items-end justify-between gap-4"
+                >
+                  <p
+                    class="text-lg font-semibold text-ink"
+                  >
+                    ₹2,999
+                  </p>
+                  <button
+                    aria-label="Order Daily Immunity Complex — select it in the order form"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
+                    type="button"
+                  >
+                    Order
+                    <svg
+                      aria-hidden="true"
+                      class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                      fill="none"
+                      focusable="false"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M4 12h15M13 6l6 6-6 6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div
+            class="reveal h-full"
+            data-revealed="true"
+            style="transition-delay: 90ms;"
+          >
+            <article
+              class="group flex h-full flex-col overflow-hidden rounded-3xl border bg-ivory transition-all duration-300 hover:-translate-y-1 hover:shadow-lift border-sand/80 shadow-soft"
+            >
+              <div
+                class="relative aspect-square overflow-hidden bg-cream"
+              >
+                <div
+                  class="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+                >
+                  <svg
+                    aria-label="Omega-3 Clarity Capsules — placeholder illustration"
+                    class="size-full "
+                    role="img"
+                    viewBox="0 0 200 200"
+                  >
+                    <defs>
+                      <lineargradient
+                        id="product-bg-4"
+                        x1="0"
+                        x2="1"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stop-color="#f8e8e1"
+                        />
+                        <stop
+                          offset="100%"
+                          stop-color="#f0d2c6"
+                        />
+                      </lineargradient>
+                    </defs>
+                    <rect
+                      fill="url(#product-bg-4)"
+                      height="200"
+                      width="200"
+                    />
+                    <circle
+                      cx="100"
+                      cy="104"
+                      fill="#fcfaf7"
+                      opacity="0.45"
+                      r="62"
+                    />
+                    <g>
+                      <rect
+                        fill="#c4796a"
+                        height="62"
+                        opacity="0.92"
+                        rx="16"
+                        width="68"
+                        x="66"
+                        y="96"
+                      />
+                      <rect
+                        fill="#8f4f42"
+                        height="24"
+                        rx="10"
+                        width="80"
+                        x="60"
+                        y="78"
+                      />
+                      <rect
+                        fill="#fcfaf7"
+                        height="26"
+                        opacity="0.85"
+                        rx="4"
+                        width="36"
+                        x="82"
+                        y="118"
+                      />
+                      <path
+                        d="M90 128h20M90 136h13"
+                        stroke="#c4796a"
+                        stroke-linecap="round"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                    <ellipse
+                      cx="100"
+                      cy="166"
+                      fill="#8f4f42"
+                      opacity="0.14"
+                      rx="42"
+                      ry="6"
+                    />
+                  </svg>
+                </div>
+                <span
+                  class="absolute top-4 left-4 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset bg-blush-100 text-blush-500 ring-blush-200"
+                >
+                  Healthcare
+                </span>
+              </div>
+              <div
+                class="flex flex-1 flex-col p-6"
+              >
+                <h3
+                  class="text-xl leading-snug"
+                >
+                  Omega-3 Clarity Capsules
+                </h3>
+                <p
+                  class="mt-2.5 flex-1 text-sm leading-relaxed text-ink-soft"
+                >
+                  Cold-pressed, mercury-tested fish oil for heart, joint and cognitive support.
+                </p>
+                <div
+                  class="mt-6 flex items-end justify-between gap-4"
+                >
+                  <p
+                    class="text-lg font-semibold text-ink"
+                  >
+                    ₹2,999
+                  </p>
+                  <button
+                    aria-label="Order Omega-3 Clarity Capsules — select it in the order form"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
+                    type="button"
+                  >
+                    Order
+                    <svg
+                      aria-hidden="true"
+                      class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                      fill="none"
+                      focusable="false"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M4 12h15M13 6l6 6-6 6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+          <div
+            class="reveal h-full"
+            data-revealed="true"
+            style="transition-delay: 180ms;"
+          >
+            <article
+              class="group flex h-full flex-col overflow-hidden rounded-3xl border bg-ivory transition-all duration-300 hover:-translate-y-1 hover:shadow-lift border-sand/80 shadow-soft"
+            >
+              <div
+                class="relative aspect-square overflow-hidden bg-cream"
+              >
+                <div
+                  class="size-full transition-transform duration-500 group-hover:scale-[1.04]"
+                >
+                  <svg
+                    aria-label="Restful Sleep Magnesium — placeholder illustration"
+                    class="size-full "
+                    role="img"
+                    viewBox="0 0 200 200"
+                  >
+                    <defs>
+                      <lineargradient
+                        id="product-bg-5"
+                        x1="0"
+                        x2="1"
+                        y1="0"
+                        y2="1"
+                      >
+                        <stop
+                          offset="0%"
+                          stop-color="#f5f1ea"
+                        />
+                        <stop
+                          offset="100%"
+                          stop-color="#e9e2d6"
+                        />
+                      </lineargradient>
+                    </defs>
+                    <rect
+                      fill="url(#product-bg-5)"
+                      height="200"
+                      width="200"
+                    />
+                    <circle
+                      cx="100"
+                      cy="104"
+                      fill="#fcfaf7"
+                      opacity="0.45"
+                      r="62"
+                    />
+                    <g>
+                      <rect
+                        fill="#6e8a6c"
+                        height="80"
+                        opacity="0.92"
+                        rx="14"
+                        width="56"
+                        x="72"
+                        y="80"
+                      />
+                      <rect
+                        fill="#2b382a"
+                        height="20"
+                        rx="5"
+                        width="28"
+                        x="86"
+                        y="62"
+                      />
+                      <rect
+                        fill="#fcfaf7"
+                        height="40"
+                        opacity="0.85"
+                        rx="4"
+                        width="36"
+                        x="82"
+                        y="104"
+                      />
+                      <circle
+                        cx="94"
+                        cy="118"
+                        fill="#6e8a6c"
+                        r="4.5"
+                      />
+                      <circle
+                        cx="107"
+                        cy="118"
+                        fill="#6e8a6c"
+                        r="4.5"
+                      />
+                      <path
+                        d="M90 132h20"
+                        stroke="#6e8a6c"
+                        stroke-linecap="round"
+                        stroke-width="2.5"
+                      />
+                    </g>
+                    <ellipse
+                      cx="100"
+                      cy="166"
+                      fill="#2b382a"
+                      opacity="0.14"
+                      rx="42"
+                      ry="6"
+                    />
+                  </svg>
+                </div>
+                <span
+                  class="absolute top-4 left-4 rounded-full px-3 py-1 text-xs font-semibold ring-1 ring-inset bg-blush-100 text-blush-500 ring-blush-200"
+                >
+                  Healthcare
+                </span>
+              </div>
+              <div
+                class="flex flex-1 flex-col p-6"
+              >
+                <h3
+                  class="text-xl leading-snug"
+                >
+                  Restful Sleep Magnesium
+                </h3>
+                <p
+                  class="mt-2.5 flex-1 text-sm leading-relaxed text-ink-soft"
+                >
+                  Gentle magnesium glycinate blend that helps you wind down without next-day grogginess.
+                </p>
+                <div
+                  class="mt-6 flex items-end justify-between gap-4"
+                >
+                  <p
+                    class="text-lg font-semibold text-ink"
+                  >
+                    ₹2,999
+                  </p>
+                  <button
+                    aria-label="Order Restful Sleep Magnesium — select it in the order form"
+                    class="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
+                    type="button"
+                  >
+                    Order
+                    <svg
+                      aria-hidden="true"
+                      class="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
+                      fill="none"
+                      focusable="false"
+                      stroke="currentColor"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      stroke-width="1.5"
+                      viewBox="0 0 24 24"
+                    >
+                      <path
+                        d="M4 12h15M13 6l6 6-6 6"
+                      />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </div>
+      </div>
+    </section>
+    <section
+      class="scroll-mt-32 py-20 sm:py-24"
+      id="about"
+    >
+      <div
+        class="container-page"
+      >
+        <div
+          class="grid gap-12 lg:grid-cols-[0.85fr_1.15fr] lg:gap-16"
+        >
+          <div
+            class="lg:sticky lg:top-36 lg:self-start"
+          >
+            <p
+              class="reveal text-xs font-semibold tracking-[0.18em] text-sage-600 uppercase"
+              data-revealed="true"
+            >
+              Why us
+            </p>
+            <h2
+              class="reveal mt-4 text-4xl sm:text-5xl"
+              data-revealed="true"
+              style="transition-delay: 60ms;"
+            >
+              Built on proof, not promises
+            </h2>
+            <p
+              class="reveal mt-4 text-lg leading-relaxed text-ink-soft"
+              data-revealed="true"
+              style="transition-delay: 120ms;"
+            >
+              We only stock what we would use ourselves, and we are happy to show the paperwork behind it.
+            </p>
+          </div>
+          <ul
+            class="grid gap-5 sm:grid-cols-2"
+          >
+            <li
+              class="reveal group rounded-3xl border border-sand/80 bg-ivory p-7 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
+              data-revealed="true"
+            >
+              <span
+                class="grid size-12 place-items-center rounded-2xl bg-sage-50 text-sage-600 ring-1 ring-sage-100 transition-colors duration-300 group-hover:bg-sage-100"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-6"
+                  fill="none"
+                  focusable="false"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M12 3 5 6v5.5c0 4.2 2.9 7.6 7 8.5 4.1-.9 7-4.3 7-8.5V6l-7-3Z"
+                  />
+                  <path
+                    d="m9.2 12 2 2 3.6-3.8"
+                  />
+                </svg>
+              </span>
+              <h3
+                class="mt-5 text-xl"
+              >
+                Genuine products only
+              </h3>
+              <p
+                class="mt-2.5 text-sm leading-relaxed text-ink-soft"
+              >
+                Sourced direct from brands and authorised distributors. Every batch is traceable, sealed and in date.
+              </p>
+            </li>
+            <li
+              class="reveal group rounded-3xl border border-sand/80 bg-ivory p-7 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
+              data-revealed="true"
+              style="transition-delay: 90ms;"
+            >
+              <span
+                class="grid size-12 place-items-center rounded-2xl bg-sage-50 text-sage-600 ring-1 ring-sage-100 transition-colors duration-300 group-hover:bg-sage-100"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-6"
+                  fill="none"
+                  focusable="false"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M12 3.5c3 3.4 5.5 6.2 5.5 9.2a5.5 5.5 0 0 1-11 0c0-3 2.5-5.8 5.5-9.2Z"
+                  />
+                  <path
+                    d="M9.5 14.2a2.8 2.8 0 0 0 2.8 2.8"
+                  />
+                </svg>
+              </span>
+              <h3
+                class="mt-5 text-xl"
+              >
+                Dermatologist-safe
+              </h3>
+              <p
+                class="mt-2.5 text-sm leading-relaxed text-ink-soft"
+              >
+                Fragrance-free where it matters, patch-test friendly, and free from the irritants sensitive skin reacts to.
+              </p>
+            </li>
+            <li
+              class="reveal group rounded-3xl border border-sand/80 bg-ivory p-7 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
+              data-revealed="true"
+            >
+              <span
+                class="grid size-12 place-items-center rounded-2xl bg-sage-50 text-sage-600 ring-1 ring-sage-100 transition-colors duration-300 group-hover:bg-sage-100"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-6"
+                  fill="none"
+                  focusable="false"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M3 7h10v9H3z"
+                  />
+                  <path
+                    d="M13 10h3.5l2.5 3v3H13z"
+                  />
+                  <circle
+                    cx="7"
+                    cy="18.5"
+                    r="1.6"
+                  />
+                  <circle
+                    cx="16.5"
+                    cy="18.5"
+                    r="1.6"
+                  />
+                </svg>
+              </span>
+              <h3
+                class="mt-5 text-xl"
+              >
+                Doorstep delivery
+              </h3>
+              <p
+                class="mt-2.5 text-sm leading-relaxed text-ink-soft"
+              >
+                Packed the day you order and shipped in protective, recyclable packaging with tracking on every parcel.
+              </p>
+            </li>
+            <li
+              class="reveal group rounded-3xl border border-sand/80 bg-ivory p-7 shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
+              data-revealed="true"
+              style="transition-delay: 90ms;"
+            >
+              <span
+                class="grid size-12 place-items-center rounded-2xl bg-sage-50 text-sage-600 ring-1 ring-sage-100 transition-colors duration-300 group-hover:bg-sage-100"
+              >
+                <svg
+                  aria-hidden="true"
+                  class="size-6"
+                  fill="none"
+                  focusable="false"
+                  stroke="currentColor"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  stroke-width="1.5"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    d="M5 13v-1a7 7 0 0 1 14 0v1"
+                  />
+                  <path
+                    d="M5 13h1.6a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H5a2 2 0 0 1-2-2v-1a2 2 0 0 1 2-2Z"
+                  />
+                  <path
+                    d="M19 13h-1.6a1 1 0 0 0-1 1v3a1 1 0 0 0 1 1H19a2 2 0 0 0 2-2v-1a2 2 0 0 0-2-2Z"
+                  />
+                </svg>
+              </span>
+              <h3
+                class="mt-5 text-xl"
+              >
+                Easy human support
+              </h3>
+              <p
+                class="mt-2.5 text-sm leading-relaxed text-ink-soft"
+              >
+                Real people on call and on WhatsApp to help you pick a routine, track an order or arrange a return.
+              </p>
+            </li>
+          </ul>
+        </div>
+      </div>
+    </section>
+    <section
+      class="scroll-mt-32 border-t border-sand/60 bg-cream/40 py-20 sm:py-24"
+      id="order"
+    >
+      <div
+        class="container-page"
+      >
+        <div
+          class="mx-auto max-w-2xl text-center"
+        >
+          <p
+            class="reveal text-xs font-semibold tracking-[0.18em] text-sage-600 uppercase"
+            data-revealed="true"
+          >
+            Place your order
+          </p>
+          <h2
+            class="reveal mt-4 text-4xl sm:text-5xl"
+            data-revealed="true"
+            id="order-heading"
+            style="transition-delay: 60ms;"
+            tabindex="-1"
+          >
+            Tell us where to send it
+          </h2>
+          <p
+            class="reveal mt-4 text-lg leading-relaxed text-ink-soft"
+            data-revealed="true"
+            style="transition-delay: 120ms;"
+          >
+            No account needed. Share a few details and our team will confirm your order and payment with you.
+          </p>
+        </div>
+        <div
+          class="reveal mx-auto mt-12 max-w-3xl rounded-[2rem] border border-sand/80 bg-ivory p-6 shadow-soft sm:p-10"
+          data-revealed="true"
+          style="transition-delay: 160ms;"
+        >
+          <div
+            aria-live="polite"
+            class="empty:hidden"
+          />
+          <form
+            class="grid gap-5 sm:grid-cols-2"
+            novalidate=""
+          >
+            <div
+              class=""
+            >
+              <label
+                class="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-ink"
+                for="_r_0_-fullName"
+              >
+                Full name
+                <span
+                  aria-hidden="true"
+                  class="text-sage-600"
+                >
+                  *
+                </span>
+              </label>
+              <input
+                aria-invalid="false"
+                autocomplete="name"
+                class="w-full rounded-2xl border bg-ivory px-4 py-3 text-base text-ink placeholder:text-muted/70 transition-colors duration-200 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600 border-sand hover:border-sage-300"
+                id="_r_0_-fullName"
+                name="fullName"
+                placeholder="Ananya Sharma"
+                required=""
+                type="text"
+                value=""
+              />
+            </div>
+            <div
+              class=""
+            >
+              <label
+                class="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-ink"
+                for="_r_0_-phone"
+              >
+                Phone number
+                <span
+                  aria-hidden="true"
+                  class="text-sage-600"
+                >
+                  *
+                </span>
+              </label>
+              <input
+                aria-describedby="_r_0_-phone-hint"
+                aria-invalid="false"
+                autocomplete="tel"
+                class="w-full rounded-2xl border bg-ivory px-4 py-3 text-base text-ink placeholder:text-muted/70 transition-colors duration-200 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600 border-sand hover:border-sage-300"
+                id="_r_0_-phone"
+                inputmode="tel"
+                name="phone"
+                placeholder="+91 98765 43210"
+                required=""
+                type="tel"
+                value=""
+              />
+              <p
+                class="mt-1.5 text-xs text-muted"
+                id="_r_0_-phone-hint"
+              >
+                We'll call or WhatsApp to confirm.
+              </p>
+            </div>
+            <div
+              class="sm:col-span-2"
+            >
+              <label
+                class="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-ink"
+                for="_r_0_-address"
+              >
+                Delivery address
+                <span
+                  aria-hidden="true"
+                  class="text-sage-600"
+                >
+                  *
+                </span>
+              </label>
+              <textarea
+                aria-invalid="false"
+                autocomplete="street-address"
+                class="w-full rounded-2xl border bg-ivory px-4 py-3 text-base text-ink placeholder:text-muted/70 transition-colors duration-200 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600 resize-y border-sand hover:border-sage-300"
+                id="_r_0_-address"
+                name="address"
+                placeholder="Flat / house no, street, landmark, city, state, PIN code"
+                required=""
+                rows="3"
+              />
+            </div>
+            <div
+              class=""
+            >
+              <label
+                class="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-ink"
+                for="_r_0_-productName"
+              >
+                Product
+                <span
+                  aria-hidden="true"
+                  class="text-sage-600"
+                >
+                  *
+                </span>
+              </label>
+              <select
+                aria-invalid="false"
+                class="w-full rounded-2xl border bg-ivory px-4 py-3 text-base text-ink placeholder:text-muted/70 transition-colors duration-200 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600 appearance-none bg-[length:1.1rem] bg-[right_1rem_center] bg-no-repeat pr-11 border-sand hover:border-sage-300"
+                id="_r_0_-productName"
+                name="productName"
+                required=""
+                style="background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%237c8377' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");"
+              >
+                <option
+                  value=""
+                >
+                  Select a product…
+                </option>
+                <optgroup
+                  label="Skincare"
+                >
+                  <option
+                    value="Calm Barrier Serum"
+                  >
+                    Calm Barrier Serum
+                  </option>
+                  <option
+                    value="Dew Hydrating Moisturiser"
+                  >
+                    Dew Hydrating Moisturiser
+                  </option>
+                  <option
+                    value="Everyday Mineral Sunscreen SPF 50"
+                  >
+                    Everyday Mineral Sunscreen SPF 50
+                  </option>
+                </optgroup>
+                <optgroup
+                  label="Healthcare"
+                >
+                  <option
+                    value="Daily Immunity Complex"
+                  >
+                    Daily Immunity Complex
+                  </option>
+                  <option
+                    value="Omega-3 Clarity Capsules"
+                  >
+                    Omega-3 Clarity Capsules
+                  </option>
+                  <option
+                    value="Restful Sleep Magnesium"
+                  >
+                    Restful Sleep Magnesium
+                  </option>
+                </optgroup>
+              </select>
+            </div>
+            <div
+              class=""
+            >
+              <label
+                class="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-ink"
+                for="_r_0_-quantity"
+              >
+                Quantity
+                <span
+                  aria-hidden="true"
+                  class="text-sage-600"
+                >
+                  *
+                </span>
+              </label>
+              <input
+                aria-invalid="false"
+                class="w-full rounded-2xl border bg-ivory px-4 py-3 text-base text-ink placeholder:text-muted/70 transition-colors duration-200 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600 border-sand hover:border-sage-300"
+                id="_r_0_-quantity"
+                inputmode="numeric"
+                max="99"
+                min="1"
+                name="quantity"
+                required=""
+                step="1"
+                type="number"
+                value="1"
+              />
+            </div>
+            <div
+              class="mt-2 flex flex-col gap-4 sm:col-span-2 sm:flex-row sm:items-center sm:justify-between"
+            >
+              <p
+                class="text-xs leading-relaxed text-muted sm:max-w-xs"
+              >
+                By joining, you agree to be contacted about this order. We never share your details.
+              </p>
+              <button
+                aria-busy="false"
+                class="inline-flex items-center justify-center gap-2 rounded-full bg-sage-600 px-8 py-3.5 text-base font-semibold text-ivory shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700 hover:shadow-lift disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-sage-400 disabled:shadow-none"
+                type="submit"
+              >
+                Join Now
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </section>
+  </main>
+  <footer
+    class="scroll-mt-32 border-t border-sand/70 bg-sage-900 text-sage-100"
+    id="contact"
+  >
+    <div
+      class="container-page grid gap-12 py-16 sm:grid-cols-2 lg:grid-cols-4"
+    >
+      <div
+        class="sm:col-span-2 lg:col-span-1"
+      >
+        <img
+          alt="Jeevon — Care, Nurture, Empower"
+          class="h-28 w-auto rounded-2xl bg-ivory px-5 py-4"
+          height="320"
+          src="/logo.png"
+          width="461"
+        />
+        <p
+          class="mt-5 max-w-xs text-sm leading-relaxed text-sage-200"
+        >
+          Dermatologist-safe formulas and everyday health essentials, sourced genuine and delivered to your door.
+        </p>
+      </div>
+      <nav
+        aria-label="Footer"
+      >
+        <h2
+          class="font-sans text-xs font-semibold tracking-[0.18em] text-sage-300 uppercase"
+        >
+          Shop
+        </h2>
+        <ul
+          class="mt-5 space-y-3 text-sm"
+        >
+          <li>
+            <a
+              class="rounded-sm text-sage-100 transition-colors hover:text-ivory"
+              href="#products"
+            >
+              All products
+            </a>
+          </li>
+          <li>
+            <a
+              class="rounded-sm text-sage-100 transition-colors hover:text-ivory"
+              href="#about"
+            >
+              Why us
+            </a>
+          </li>
+          <li>
+            <a
+              class="rounded-sm text-sage-100 transition-colors hover:text-ivory"
+              href="#order"
+            >
+              Place an order
+            </a>
+          </li>
+        </ul>
+      </nav>
+      <div>
+        <h2
+          class="font-sans text-xs font-semibold tracking-[0.18em] text-sage-300 uppercase"
+        >
+          Contact
+        </h2>
+        <ul
+          class="mt-5 space-y-3 text-sm"
+        >
+          <li
+            class="flex items-start gap-2.5"
+          >
+            <svg
+              aria-hidden="true"
+              class="mt-0.5 size-4 shrink-0 text-sage-300"
+              fill="none"
+              focusable="false"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.5"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M6.5 3.5h2.2l1.3 3.4-1.8 1.3a9.5 9.5 0 0 0 4.6 4.6l1.3-1.8 3.4 1.3v2.2a2 2 0 0 1-2.2 2A14.5 14.5 0 0 1 4.5 5.7a2 2 0 0 1 2-2.2Z"
+              />
+            </svg>
+            <a
+              class="rounded-sm transition-colors hover:text-ivory"
+              href="tel:+910000000000"
+            >
+              +91 00000 00000
+            </a>
+          </li>
+          <li
+            class="flex items-start gap-2.5"
+          >
+            <svg
+              aria-hidden="true"
+              class="mt-0.5 size-4 shrink-0 text-sage-300"
+              fill="none"
+              focusable="false"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.5"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M3.5 6.5h17v11h-17z"
+              />
+              <path
+                d="m4 7 8 5.5L20 7"
+              />
+            </svg>
+            <a
+              class="rounded-sm transition-colors hover:text-ivory"
+              href="mailto:hello@yourbrand.com"
+            >
+              hello@yourbrand.com
+            </a>
+          </li>
+          <li
+            class="flex items-start gap-2.5"
+          >
+            <svg
+              aria-hidden="true"
+              class="mt-0.5 size-4 shrink-0 text-sage-300"
+              fill="none"
+              focusable="false"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="1.5"
+              viewBox="0 0 24 24"
+            >
+              <path
+                d="M12 21s6.5-5.6 6.5-10.3A6.5 6.5 0 0 0 5.5 10.7C5.5 15.4 12 21 12 21Z"
+              />
+              <circle
+                cx="12"
+                cy="10.5"
+                r="2.3"
+              />
+            </svg>
+            <span
+              class="text-sage-200"
+            >
+              Kasturinagar, Rayagada, Odisha
+            </span>
+          </li>
+          <li
+            class="pt-1 text-sage-300"
+          >
+            Mon–Sat, 10am – 7pm
+          </li>
+        </ul>
+      </div>
+      <div>
+        <h2
+          class="font-sans text-xs font-semibold tracking-[0.18em] text-sage-300 uppercase"
+        >
+          Follow
+        </h2>
+        <ul
+          class="mt-5 flex gap-3"
+        >
+          <li>
+            <a
+              aria-label="Instagram"
+              class="grid size-11 place-items-center rounded-full bg-sage-800 text-sage-100 transition-colors duration-300 hover:bg-sage-700 hover:text-ivory"
+              href="https://instagram.com/yourbrand"
+              rel="noreferrer noopener"
+              target="_blank"
+            >
+              <svg
+                aria-hidden="true"
+                class="size-5"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <rect
+                  height="17"
+                  rx="5"
+                  width="17"
+                  x="3.5"
+                  y="3.5"
+                />
+                <circle
+                  cx="12"
+                  cy="12"
+                  r="3.8"
+                />
+                <path
+                  d="M16.8 7.2h.01"
+                />
+              </svg>
+            </a>
+          </li>
+          <li>
+            <a
+              aria-label="Facebook"
+              class="grid size-11 place-items-center rounded-full bg-sage-800 text-sage-100 transition-colors duration-300 hover:bg-sage-700 hover:text-ivory"
+              href="https://facebook.com/yourbrand"
+              rel="noreferrer noopener"
+              target="_blank"
+            >
+              <svg
+                aria-hidden="true"
+                class="size-5"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M14.5 8.5h2V5.8h-2.2A3.3 3.3 0 0 0 11 9.1v1.6H9v2.7h2V21h3v-7.6h2.2l.4-2.7H14V9.4c0-.5.2-.9.5-.9Z"
+                />
+              </svg>
+            </a>
+          </li>
+          <li>
+            <a
+              aria-label="WhatsApp"
+              class="grid size-11 place-items-center rounded-full bg-sage-800 text-sage-100 transition-colors duration-300 hover:bg-sage-700 hover:text-ivory"
+              href="https://wa.me/918144247345"
+              rel="noreferrer noopener"
+              target="_blank"
+            >
+              <svg
+                aria-hidden="true"
+                class="size-5"
+                fill="none"
+                focusable="false"
+                stroke="currentColor"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                stroke-width="1.5"
+                viewBox="0 0 24 24"
+              >
+                <path
+                  d="M4 20l1.2-3.4A8 8 0 1 1 8.4 19.3L4 20Z"
+                />
+                <path
+                  d="M9.2 9.1c.4 1.9 1.8 3.3 3.7 3.7l.9-1.1 1.8.8v1a1 1 0 0 1-1.1 1 7 7 0 0 1-6-6 1 1 0 0 1 1-1.1h1l.8 1.8-1.1.9Z"
+                />
+              </svg>
+            </a>
+          </li>
+        </ul>
+        <p
+          class="mt-5 text-xs leading-relaxed text-sage-300"
+        >
+          Wellness information only — not a substitute for medical advice.
+        </p>
+      </div>
+    </div>
+    <div
+      class="border-t border-sage-800"
+    >
+      <div
+        class="container-page flex flex-col gap-2 py-6 text-xs text-sage-300 sm:flex-row sm:items-center sm:justify-between"
+      >
+        <p>
+          © 
+          2026
+           
+          Jeevon
+          . All rights reserved.
+        </p>
+        <p>
+          Clean skincare. Honest healthcare.
+        </p>
+      </div>
+    </div>
+  </footer>
+</div>
+`;

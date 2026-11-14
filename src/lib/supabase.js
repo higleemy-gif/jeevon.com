@@ -8,9 +8,23 @@ import { createClient } from '@supabase/supabase-js'
  * the browser, which is exactly what we want: the anon key is public by design
  * and the real protection lives in the RLS policies in
  * `supabase/migrations/20261020000000_init.sql`.
+ *
+ * BASE URL. In the browser we always talk to our OWN origin, never directly to
+ * VITE_SUPABASE_URL. Both the production Cloudflare Worker (worker/index.js) and
+ * the Vite dev server (see vite.config.js) reverse-proxy /auth and /rest to the
+ * real Supabase backend. Going through our own origin keeps every request
+ * same-origin HTTPS and sidesteps the mixed-content block that fires when the
+ * site is served over HTTPS but the self-hosted Supabase speaks HTTP. Outside
+ * the browser (tests, Node scripts) there is nothing proxying, so we fall back
+ * to the configured URL.
  */
-const url = import.meta.env.VITE_SUPABASE_URL?.trim()
+const configuredUrl = import.meta.env.VITE_SUPABASE_URL?.trim()
 const anonKey = import.meta.env.VITE_SUPABASE_ANON_KEY?.trim()
+
+const url =
+  typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : configuredUrl
 
 /** True when both env vars are present, so the UI can degrade gracefully. */
 export const isSupabaseConfigured = Boolean(url && anonKey)
@@ -26,9 +40,15 @@ if (!isSupabaseConfigured && import.meta.env.DEV) {
 export const supabase = isSupabaseConfigured
   ? createClient(url, anonKey, {
       auth: {
-        // Public storefront: no sessions to keep or refresh.
-        persistSession: false,
-        autoRefreshToken: false,
+        // Members sign in with email + password, so the session must survive a
+        // page load and the access token must be renewed before it expires.
+        //
+        // Both were false while this was a storefront with no users. Leaving
+        // them false now would sign a member out on every page load, and would
+        // let the token expire mid-session, where the resulting 401s look like
+        // RLS bugs rather than an expired token.
+        persistSession: true,
+        autoRefreshToken: true,
       },
     })
   : null

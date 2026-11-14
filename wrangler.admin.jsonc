@@ -1,0 +1,37 @@
+{
+  // Second deployment of the SAME app, on its own origin, for the admin console.
+  //
+  //   npm run deploy:admin
+  //
+  // WHY A SEPARATE ORIGIN. A Supabase login lives in localStorage, which the
+  // browser partitions per ORIGIN and shares across all tabs of that origin.
+  // On one origin you can therefore only be signed in as one account at a time.
+  // Hosting the admin on its own subdomain gives it its own localStorage, so a
+  // colleague can be signed in as a MEMBER on jeevon-com.*.workers.dev and as an
+  // ADMIN on jeevon-admin.*.workers.dev at the same time, in the same window.
+  //
+  // It is the identical build and the identical proxy Worker — only the name
+  // (and therefore the *.workers.dev subdomain) differs.
+  "name": "jeevon-admin",
+  "compatibility_date": "2026-10-20",
+  "main": "worker/index.js",
+
+  // Keep the *.workers.dev URL working alongside the custom domain.
+  "workers_dev": true,
+
+  // Custom domain for the admin console.
+  "routes": [
+    { "pattern": "admin.jeevon.shop", "custom_domain": true }
+  ],
+
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": true
+  },
+
+  "vars": {
+    "SUPABASE_ORIGIN": "http://supabasekong-kucsnrxvuwugwkaywhzzfdvw.187.53.143.234.sslip.io"
+  }
+}

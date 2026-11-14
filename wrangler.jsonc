@@ -1,20 +1,47 @@
 {
-  // Config for deploying as a Worker with static assets:
+  // Worker with static assets + a reverse proxy for the Supabase API:
   //   npm run build && npx wrangler deploy
   //
-  // You do NOT need this file if you deploy via Cloudflare Pages' GitHub
-  // integration — in that case set the build command and output directory in
-  // the Pages dashboard instead. See the Deploy section of README.md.
+  // The Worker (worker/index.js) serves ./dist and forwards /auth, /rest,
+  // /storage, /functions and /realtime to SUPABASE_ORIGIN. This keeps every
+  // browser request same-origin HTTPS, which is required because the site is
+  // served over HTTPS but the self-hosted Supabase backend only speaks HTTP
+  // (a browser blocks HTTPS->HTTP "mixed content").
+
   // Must match the Worker/project name in the Cloudflare dashboard exactly,
   // or Workers Builds fails with a name mismatch error.
   "name": "jeevon-com",
   "compatibility_date": "2026-10-20",
 
-  // Assets-only Worker: no server code, Cloudflare just serves ./dist.
+  // Keep the *.workers.dev URL working alongside the custom domain.
+  "workers_dev": true,
+
+  // The Worker entry point. Handles API proxying and delegates everything else
+  // to the ASSETS binding below.
+  "main": "worker/index.js",
+
+  // Custom domains for the member site. custom_domain:true makes Cloudflare
+  // create the proxied DNS record and a TLS cert automatically.
+  "routes": [
+    { "pattern": "jeevon.shop", "custom_domain": true },
+    { "pattern": "www.jeevon.shop", "custom_domain": true }
+  ],
+
   "assets": {
     "directory": "./dist",
+    // Exposes the static-asset server to the Worker as `env.ASSETS`.
+    "binding": "ASSETS",
     // Unknown paths fall back to index.html rather than a hard 404. The site
     // is a single page, so this keeps stray links working.
-    "not_found_handling": "single-page-application"
+    "not_found_handling": "single-page-application",
+    // The Worker MUST run before the asset layer, otherwise /rest/v1/... would
+    // be answered with the SPA fallback (index.html) and never reach the proxy.
+    "run_worker_first": true
+  },
+
+  // The real (HTTP) Supabase backend the proxy forwards to. Not a secret — the
+  // host is public and the anon key is public by design.
+  "vars": {
+    "SUPABASE_ORIGIN": "http://supabasekong-kucsnrxvuwugwkaywhzzfdvw.187.53.143.234.sslip.io"
   }
 }

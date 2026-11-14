@@ -4,7 +4,16 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase'
 import { formatPrice, getUnitPrice, PRICE_PLACEHOLDER } from '../lib/format'
 import { buildOrderMessage, buildWhatsAppUrl } from '../lib/whatsapp'
 import { BRAND, isWhatsAppConfigured } from '../config/site'
-import { AlertIcon, CheckCircleIcon, SpinnerIcon, WhatsAppIcon } from './icons'
+import { SpinnerIcon, WhatsAppIcon } from './icons'
+// `Field`, `CONTROL_CLASSES`, the status region and `focusFirstError` used to be
+// declared in this file. They now live in `components/form/` so every other form
+// in the application shares them — in particular the accessibility wiring inside
+// `Field`, which is the part that drifts quietly when it is copied. The move was
+// verbatim: this form renders exactly what it rendered before.
+import Field from './form/Field'
+import { CONTROL_CLASSES } from './form/controls'
+import StatusRegion, { ErrorPanel, SuccessPanel } from './form/StatusRegion'
+import { focusFirstError } from './form/focusFirstError'
 
 const EMPTY_FORM = {
   fullName: '',
@@ -15,6 +24,9 @@ const EMPTY_FORM = {
 }
 
 const MAX_QUANTITY = 99
+
+/** DOM order of the controls, which is where `focusFirstError` looks first. */
+const FIELD_ORDER = Object.keys(EMPTY_FORM)
 
 /* -------------------------------------------------------------------------- */
 /* Validation                                                                 */
@@ -62,45 +74,6 @@ function validate(values) {
   }
 
   return errors
-}
-
-/* -------------------------------------------------------------------------- */
-/* Field primitives                                                           */
-/* -------------------------------------------------------------------------- */
-
-const CONTROL_CLASSES =
-  'w-full rounded-2xl border bg-ivory px-4 py-3 text-base text-ink placeholder:text-muted/70 transition-colors duration-200 focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600'
-
-/** Label + control + inline error, wired up with aria-describedby. */
-function Field({ id, label, error, hint, optional, children, className = '' }) {
-  return (
-    <div className={className}>
-      <label htmlFor={id} className="mb-1.5 flex items-baseline gap-2 text-sm font-medium text-ink">
-        {label}
-        {optional ? (
-          <span className="text-xs font-normal text-muted">optional</span>
-        ) : (
-          <span className="text-sage-600" aria-hidden="true">
-            *
-          </span>
-        )}
-      </label>
-
-      {children}
-
-      {hint && !error && (
-        <p id={`${id}-hint`} className="mt-1.5 text-xs text-muted">
-          {hint}
-        </p>
-      )}
-      {error && (
-        <p id={`${id}-error`} className="mt-1.5 flex items-center gap-1.5 text-xs text-blush-500">
-          <AlertIcon className="size-3.5 shrink-0" />
-          {error}
-        </p>
-      )}
-    </div>
-  )
 }
 
 /* -------------------------------------------------------------------------- */
@@ -164,13 +137,6 @@ export default function OrderForm({ products, selectedProductName, onProductChan
     if (name === 'productName') onProductChange?.(value)
   }
 
-  /** Move focus to the first field with an error so keyboard users land on it. */
-  function focusFirstError(nextErrors) {
-    const firstKey = Object.keys(EMPTY_FORM).find((key) => nextErrors[key])
-    if (!firstKey) return
-    formRef.current?.querySelector(`[name="${firstKey}"]`)?.focus()
-  }
-
   async function handleSubmit(event) {
     event.preventDefault()
     setSubmitError(null)
@@ -179,7 +145,10 @@ export default function OrderForm({ products, selectedProductName, onProductChan
     const nextErrors = validate(values)
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
-      focusFirstError(nextErrors)
+      // `EMPTY_FORM`'s key order is this form's DOM order, which is what decides
+      // where focus lands. It used to be read inside the helper; it is an
+      // argument now that the helper is shared.
+      focusFirstError(formRef.current, nextErrors, FIELD_ORDER)
       return
     }
 
@@ -283,41 +252,30 @@ export default function OrderForm({ products, selectedProductName, onProductChan
           className="mx-auto mt-12 max-w-3xl rounded-[2rem] border border-sand/80 bg-ivory p-6 shadow-soft sm:p-10"
         >
           {/* Status region: announced to screen readers on submit */}
-          <div aria-live="polite" className="empty:hidden">
+          <StatusRegion>
             {success && (
-              <div className="mb-8 rounded-2xl border border-sage-200 bg-sage-50 px-4 py-4 text-sm">
-                <div className="flex items-start gap-3">
-                  <CheckCircleIcon className="mt-0.5 size-5 shrink-0 text-sage-600" />
-                  <p className="text-sage-800">
-                    <strong className="font-semibold">Thanks! Your order has been received</strong>{' '}
-                    — we&rsquo;re opening a chat so you can confirm it with our team.
-                  </p>
-                </div>
-
-                {/* Fallback: a real anchor, so it works even if the auto-redirect didn't. */}
-                {whatsAppUrl && (
-                  <a
-                    href={whatsAppUrl}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="mt-4 ml-8 inline-flex items-center gap-2 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700"
-                  >
-                    <WhatsAppIcon className="size-4" />
-                    Continue to chat
-                  </a>
-                )}
-              </div>
-            )}
-            {submitError && (
-              <div
-                role="alert"
-                className="mb-8 flex items-start gap-3 rounded-2xl border border-blush-200 bg-blush-50 px-4 py-4 text-sm"
+              <SuccessPanel
+                footer={
+                  /* Fallback: a real anchor, so it works even if the auto-redirect didn't. */
+                  whatsAppUrl && (
+                    <a
+                      href={whatsAppUrl}
+                      target="_blank"
+                      rel="noreferrer noopener"
+                      className="mt-4 ml-8 inline-flex items-center gap-2 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700"
+                    >
+                      <WhatsAppIcon className="size-4" />
+                      Continue to chat
+                    </a>
+                  )
+                }
               >
-                <AlertIcon className="mt-0.5 size-5 shrink-0 text-blush-500" />
-                <p className="text-ink-soft">{submitError}</p>
-              </div>
+                <strong className="font-semibold">Thanks! Your order has been received</strong>{' '}
+                — we&rsquo;re opening a chat so you can confirm it with our team.
+              </SuccessPanel>
             )}
-          </div>
+            {submitError && <ErrorPanel>{submitError}</ErrorPanel>}
+          </StatusRegion>
 
           <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-5 sm:grid-cols-2">
             {/* Full name */}

@@ -4,25 +4,43 @@
   "version": "0.1.0",
   "type": "module",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12.0"
   },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
     "deploy": "vite build && wrangler deploy",
+    "deploy:admin": "vite build && wrangler deploy --config wrangler.admin.jsonc",
+    "test": "vitest --run --passWithNoTests",
+    "test:unit": "vitest --run --passWithNoTests --project unit --project dom",
+    "test:db": "vitest --run --passWithNoTests --project db",
+    "db:bootstrap-test": "node scripts/bootstrap-test-db.mjs",
+    "db:migrate": "node scripts/apply-migration.mjs",
     "logo:assets": "npm install --no-save sharp && node scripts/generate-logo-assets.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.118.0",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-d3-tree": "3.6.7",
+    "react-dom": "19.3.1",
+    "react-router": "8.5.1"
   },
   "devDependencies": {
+    "@faker-js/faker": "10.6.0",
     "@tailwindcss/vite": "4.3.3",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/jest-dom": "7.0.1",
+    "@testing-library/react": "16.3.3",
+    "@testing-library/user-event": "14.6.8",
     "@vitejs/plugin-react": "6.1.2",
+    "@vitest/coverage-v8": "5.1.0",
+    "fast-check": "4.10.2",
+    "jsdom": "29.1.1",
+    "pg": "8.23.1",
     "tailwindcss": "4.3.3",
     "vite": "8.3.4",
-    "wrangler": "4.151.2"
+    "vitest": "5.1.0",
+    "wrangler": "4.158.0"
   }
 }

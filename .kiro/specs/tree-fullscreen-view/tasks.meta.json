@@ -1,0 +1,237 @@
+{
+  "pbtResults": {},
+  "executionHistory": {
+    "1.1 Add the unlayered `.jeevon-tree` override block to `src/index.css`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641964394
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641994801
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794642280870
+      }
+    ],
+    "1.2 Move `TreeChart.jsx` node paint from attributes onto those classes": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641964546
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794642290505
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794642430127
+      }
+    ],
+    "1.4 Widen the colour allow-list in `tests/dom/app-shell.test.jsx`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641964646
+      }
+    ],
+    "2. Checkpoint — the reported bug is fixed and shippable": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641964820
+      }
+    ],
+    "3.1 Create `src/lib/treeView.js` with the geometry constants and the fit calculator": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641964984
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641995209
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643174998
+      }
+    ],
+    "3.3 Add the label helpers to `src/lib/treeView.js`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965085
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643183343
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643388153
+      }
+    ],
+    "3.5 Add the scroll-restore clamp and the tap-versus-drag predicate to `src/lib/treeView.js`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965226
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643396627
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643692761
+      }
+    ],
+    "4. Checkpoint — all arithmetic is green before any DOM work": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965337
+      }
+    ],
+    "5.1 Create `src/components/ui/Modal.jsx`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965491
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643702350
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794644512963
+      }
+    ],
+    "5.2 Add `scrollTo` and scroll-offset stubs to `tests/setup/jsdom-stubs.js`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965630
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641995670
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794644777468
+      }
+    ],
+    "5.3 Create `src/components/ui/LazyBoundary.jsx`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965745
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794644790330
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794645118570
+      }
+    ],
+    "6.1 Extract a `TreeCanvas` surface component and the `readContentBox` measuring adapter": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965853
+      },
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794645134395
+      }
+    ],
+    "6.2 Replace `onClick` with pointer-event tap/drag bookkeeping in the node renderer": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641965965
+      }
+    ],
+    "6.3 Wire the expand state, the Expand_Control and the Modal-hosted expanded surface": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641966129
+      }
+    ],
+    "7.1 Wrap each host's `<Suspense>` in `<LazyBoundary>`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641966350
+      }
+    ],
+    "8. Checkpoint — the whole feature is green": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641966573
+      }
+    ],
+    "9.1 Run the full unit and DOM suite and reconcile the count": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641966755
+      }
+    ],
+    "9.2 Build and deploy both Cloudflare Workers": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641967058
+      }
+    ],
+    "9.3 Record and run the browser verification checklist": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794641967204
+      }
+    ],
+    "3. Build the pure view arithmetic in `src/lib/treeView.js`": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794643692896
+      }
+    ],
+    "5. Build the two new UI primitives": [
+      {
+        "executionId": "2b79e576-edd4-4365-a94a-fdb5a5dfd6b4",
+        "chatSessionId": "sess_ed027da3-4f4c-4b5b-8131-8f1341ae073c",
+        "timestamp": 1794645118680
+      }
+    ]
+  }
+}

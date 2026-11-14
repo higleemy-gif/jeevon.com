@@ -1,4 +1,10 @@
-@import 'tailwindcss';
+@import 'tailwindcss' source(none);
+
+/* Tailwind v4 auto-detects content across the whole project, which pulls class
+   names out of test files and into the production stylesheet. source(none)
+   turns that detection off and the @source below scopes the scan to the
+   application only. Add another @source if templates ever live elsewhere. */
+@source './';
 
 /* ---------------------------------------------------------------------------
    Design tokens (Tailwind v4 `@theme`)
@@ -119,3 +125,51 @@
     transform: none;
   }
 }
+
+/* ---------------------------------------------------------------------------
+   Network tree chart — UNLAYERED ON PURPOSE. Do not move into an @layer.
+
+   react-d3-tree injects its stylesheet as a live <style> element inside the
+   component (lib/cjs/globalCss.js, rendered at Tree/index.js:479). Those rules
+   are UNLAYERED, so they beat anything in Tailwind's @layer utilities — a
+   `stroke-sand` class on a link path loses to `.rd3t-link`. They are therefore
+   overridden here, unlayered too, by raising specificity with .jeevon-tree.
+
+   The one that matters: .rd3t-node sets `stroke: #000; stroke-width: 2` on the
+   <g> that wraps every custom node, and stroke is an INHERITED SVG property, so
+   every label inherited a 2px black outline. That, not font-weight, is why node
+   text rendered as heavy near-black glyphs.
+--------------------------------------------------------------------------- */
+.jeevon-tree .rd3t-node,
+.jeevon-tree .rd3t-leaf-node {
+  fill: none;
+  stroke: none;
+  stroke-width: 0;
+}
+
+.jeevon-tree .rd3t-link,
+.jeevon-tree .rd3t-link.jeevon-tree-link {
+  fill: none;
+  stroke: var(--color-sand);
+  stroke-width: 1.5;
+}
+
+/* Belt and braces for R6.5/R6.7: even if a future library version strokes text
+   directly, a label never carries a stroke and never exceeds Normal_Weight. */
+.jeevon-tree .jeevon-tree-label {
+  stroke: none;
+  stroke-width: 0;
+  paint-order: fill;
+  font-family: inherit;
+}
+.jeevon-tree .jeevon-tree-label--code { font-weight: 500; fill: var(--color-sage-700); }
+.jeevon-tree .jeevon-tree-label--name { font-weight: 400; fill: var(--color-muted); }
+.jeevon-tree .jeevon-tree-label--slot { font-weight: 500; fill: var(--color-muted); }
+.jeevon-tree .jeevon-tree-label--leg  { font-weight: 400; fill: var(--color-muted); }
+
+.jeevon-tree .jeevon-node-card        { fill: var(--color-ivory);   stroke: var(--color-sand); stroke-width: 1; }
+.jeevon-tree .jeevon-node-card--root  { fill: var(--color-sage-50); stroke: var(--color-sage-400); stroke-width: 1.5; }
+.jeevon-tree .jeevon-node-card--vacant{ fill: var(--color-cream);   stroke: var(--color-sage-200); stroke-width: 1; stroke-dasharray: 4 4; }
+.jeevon-tree .jeevon-node-card--selected { stroke-width: 2.5; }
+.jeevon-tree .jeevon-node-card--member.jeevon-node-card--selected { fill: var(--color-sage-100); }
+.jeevon-tree .jeevon-node-card--vacant.jeevon-node-card--selected { fill: var(--color-sage-50); }

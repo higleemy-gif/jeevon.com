@@ -24,3 +24,12 @@ npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
+
+# Scratch: terminal output captured while debugging, and throwaway probe
+# scripts. Both are local working notes, not part of the project.
+c.txt
+c-*.txt
+health.txt
+net.txt
+restart.txt
+scripts/tmp-*.mjs
