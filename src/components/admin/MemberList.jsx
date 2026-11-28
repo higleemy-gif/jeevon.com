@@ -77,7 +77,7 @@ export default function MemberList() {
     <>
       <PageHeader
         title="Members"
-        intro="Everyone registered under Jeevon. Search by Member ID, name or email."
+        intro="Everyone registered under Jeevon. Search by Member ID or mobile number — or by name or email, if you have one."
       />
 
       <Panel>
@@ -94,7 +94,7 @@ export default function MemberList() {
                   type="search"
                   value={search}
                   onChange={(event) => setSearch(event.target.value)}
-                  placeholder="JEE100002, name or email"
+                  placeholder="JEE100002, 98765 43210, name or email"
                   className={`${CONTROL_CLASSES} ${borderClasses(null)} pl-11`}
                 />
               </div>
@@ -142,6 +142,9 @@ export default function MemberList() {
                 <tr>
                   <Th>Member ID</Th>
                   <Th>Name</Th>
+                  {/* The mobile is the login identity, so it earns a column of
+                      its own. Email stays, but it is optional and often empty. */}
+                  <Th>Mobile</Th>
                   <Th>Email</Th>
                   <Th>Status</Th>
                   <Th>KYC</Th>
@@ -156,7 +159,8 @@ export default function MemberList() {
                       <span className="font-mono text-sm font-semibold">{member.member_code}</span>
                     </Td>
                     <Td>{member.full_name}</Td>
-                    <Td className="text-ink-soft">{member.email}</Td>
+                    <Td className="font-mono text-sm text-ink-soft">{member.mobile}</Td>
+                    <Td className="text-ink-soft">{member.email || '—'}</Td>
                     <Td>
                       <StatusPill value={member.status} />
                     </Td>
@@ -323,8 +327,12 @@ function MemberDetail({ memberId, onClose, onChanged }) {
                 <DataRow label="KYC">
                   <StatusPill value={member.kyc_status} />
                 </DataRow>
-                <DataRow label="Email">{member.email}</DataRow>
-                <DataRow label="Mobile">{member.mobile}</DataRow>
+                {/* Mobile first: it is the login identity and the one contact
+                    detail every member has. */}
+                <DataRow label="Mobile (login)">
+                  <span className="font-mono">{member.mobile}</span>
+                </DataRow>
+                <DataRow label="Email">{member.email || '—'}</DataRow>
                 <DataRow label="Placement leg">{member.leg ? label(member.leg) : '—'}</DataRow>
                 <DataRow label="Requested leg">
                   {member.intended_leg ? label(member.intended_leg) : '—'}

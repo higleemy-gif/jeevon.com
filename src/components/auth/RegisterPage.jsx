@@ -1,16 +1,20 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { supabase, isSupabaseConfigured } from '../../lib/supabase'
+import { useAuth } from '../../hooks/useAuth'
 import {
   EMPTY_REGISTRATION,
   GENDERS,
   LEGS,
   MARITAL_STATUSES,
+  OTP_LENGTH,
+  OTP_SHAPE,
   REGISTRATION_FIELDS,
   REQUIRED_FIELDS,
   buildRegistrationPayload,
   latestAdultDob,
   normalise,
+  toE164,
   validateRegistration,
 } from '../../lib/validate'
 import { messageFor } from '../../lib/errors'
@@ -32,13 +36,35 @@ import AuthShell from './AuthShell'
  * E-PIN field on this page and why the form says, in as many words, that
  * registering is free.
  *
- * The submit path is `supabase.auth.signUp()`, not an RPC. `register_member` is
- * not client-callable — `EXECUTE` is granted to no role — because the auth user
- * and the `members` row have to be created as one all-or-nothing unit (R4.2).
- * The only transaction that can hold both is GoTrue's own insert into
- * `auth.users`, so a trigger on that table calls `register_member`, and this
- * form's job is to put `sponsor_code` and `intended_leg` into
- * `options.data` where the trigger will find them.
+ * The submit path is `supabase.auth.signInWithOtp()`, not an RPC.
+ * `register_member` is not client-callable — `EXECUTE` is granted to no role —
+ * because the auth user and the `members` row have to be created as one
+ * all-or-nothing unit (R4.2). The only transaction that can hold both is
+ * GoTrue's own insert into `auth.users`, so a trigger on that table calls
+ * `register_member`, and this form's job is to put `sponsor_code`,
+ * `intended_leg` and the profile into `options.data` where the trigger will
+ * find them.
+ *
+ * TWO STEPS, AND THE SECOND ONE IS NOT WHERE THE REGISTRATION HAPPENS. This is
+ * the one thing to understand before changing anything here.
+ *
+ * `signInWithOtp` with `shouldCreateUser: true` does not merely send a message.
+ * For a number GoTrue has not confirmed, it runs its own sign-up internally:
+ * `auth.users` is inserted, with `phone` and with `options.data` as
+ * `raw_user_meta_data`, and THEN the OTP is sent. So the trigger fires — and the
+ * Member ID is issued, and the `members` row exists — at step one, before anyone
+ * has typed a code. Step two confirms the number and issues the session.
+ *
+ * That ordering is a gift rather than a problem, and the form is built around
+ * it: every way a registration can be refused (an ineligible sponsor, a number
+ * or an email already registered) aborts GoTrue's insert and comes back from
+ * step one, BEFORE an SMS has been paid for and before the applicant has been
+ * moved to a screen that implies success. By the time the code field appears,
+ * the only thing that can still go wrong is the code.
+ *
+ * It is also why the form is not editable on step two. The values have already
+ * been written. Leaving the fields live would let somebody change an answer that
+ * is in the database and watch nothing happen to it.
  *
  * The submit handler has the same five steps as `OrderForm`'s, in the same
  * order: validate the whole form, `setErrors`, `focusFirstError` on failure, a
@@ -140,9 +166,16 @@ const SECTIONS = [
         name: 'mobile',
         label: 'Mobile number',
         type: 'tel',
-        placeholder: '+91 98765 43210',
-        autoComplete: 'tel',
-        hint: 'We’ll call or WhatsApp you about your account.',
+        placeholder: '98765 43210',
+        // `tel-national`, not `tel`: the +91 is a fixed prefix outside the
+        // input, so the browser must not autofill a full international number
+        // into a field that would then carry the country code twice.
+        autoComplete: 'tel-national',
+        hint: 'This is your login. We’ll text a code to it to confirm it is yours.',
+        prefix: '+91',
+        maxLength: 10,
+        inputMode: 'numeric',
+        digitsOnly: true,
       },
       {
         name: 'email',
@@ -150,7 +183,7 @@ const SECTIONS = [
         type: 'email',
         placeholder: 'you@example.com',
         autoComplete: 'email',
-        hint: 'This is also your login.',
+        hint: 'Optional. You sign in with your mobile number, never with this.',
       },
       {
         name: 'address',
@@ -234,12 +267,16 @@ function titleCase(value) {
 /* The page                                                                   */
 /* -------------------------------------------------------------------------- */
 
+/** GoTrue's `SMS_MAX_FREQUENCY` default: one message per number per minute. */
+const RESEND_COOLDOWN_S = 60
+
 export default function RegisterPage() {
   const uid = useId()
   const fieldId = (name) => `${uid}-${name}`
   const formRef = useRef(null)
 
   const [searchParams] = useSearchParams()
+  const { requestOtp, verifyOtp } = useAuth()
 
   const [values, setValues] = useState(() => ({ ...EMPTY_REGISTRATION }))
   const [touched, setTouched] = useState({})
@@ -247,6 +284,24 @@ export default function RegisterPage() {
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(null)
   const [result, setResult] = useState(null)
+
+  /**
+   * `'form'` while the 22 fields are being filled in, `'code'` once GoTrue has
+   * created the account and sent an OTP.
+   *
+   * By the time this reads `'code'` the `members` row already exists — see the
+   * module comment. That is why there is no going back to `'form'` with the same
+   * number, and why `sentTo` is kept rather than re-derived.
+   */
+  const [step, setStep] = useState('form')
+
+  /** The exact E.164 string GoTrue was given, and must be given again. */
+  const [sentTo, setSentTo] = useState(null)
+
+  const [otp, setOtp] = useState('')
+  const [otpError, setOtpError] = useState(null)
+  const [cooldown, setCooldown] = useState(0)
+  const [resending, setResending] = useState(false)
 
   /**
    * The sponsor check. `phase` is `'empty' | 'checking' | 'valid' | 'invalid'`,
@@ -363,12 +418,28 @@ export default function RegisterPage() {
     checkSponsor(referral)
   }, [referral, checkSponsor])
 
+  /* ---- The resend countdown -------------------------------------------- */
+
+  // GoTrue allows one SMS per number per 60 seconds. Counting down and
+  // disabling the button says so before the applicant spends an attempt — and
+  // every attempt is a message Jeevon pays Twilio for.
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
   /* ---- Handlers -------------------------------------------------------- */
 
   function handleChange(event) {
     const { name, value } = event.target
 
-    setValues((previous) => ({ ...previous, [name]: value }))
+    // The mobile field has `maxLength={10}`, which counts characters rather
+    // than digits — so punctuation has to come out as it is typed or a pasted
+    // "98765 43210" would be truncated to nine digits and a space.
+    const next = name === 'mobile' ? value.replace(/\D/g, '') : value
+
+    setValues((previous) => ({ ...previous, [name]: next }))
     setSubmitError(null)
 
     if (name === 'sponsor_code') {
@@ -388,6 +459,15 @@ export default function RegisterPage() {
     if (name === 'sponsor_code') checkSponsor(value)
   }
 
+  /**
+   * Step one: register, and send a code to the number given.
+   *
+   * One call does both, because that is what `signInWithOtp` with
+   * `shouldCreateUser: true` is — GoTrue signs the number up and then texts it.
+   * So an error here is a REGISTRATION error, not a messaging one: the trigger
+   * refused the sponsor, or the number or the email is already a member's, and
+   * GoTrue's insert was rolled back with nothing sent and nothing created.
+   */
   async function handleSubmit(event) {
     event.preventDefault()
     setSubmitError(null)
@@ -415,50 +495,121 @@ export default function RegisterPage() {
     /* 4. In flight. */
     setSubmitting(true)
 
-    try {
-      // The payload omits the password — GoTrue takes it as its own argument,
-      // and a password in `raw_user_meta_data` would sit in a readable column
-      // forever — and carries no `status`, `member_code`, `placement_parent_id`
-      // or `leg`. Registration never places and never activates.
-      const payload = buildRegistrationPayload(values)
+    // The payload carries the profile, the sponsor and the leg — including the
+    // optional email, which `register_member` now reads from here. It does NOT
+    // carry a password, because there is no password, and it carries no
+    // `status`, `member_code`, `placement_parent_id` or `leg`: registration
+    // never places and never activates.
+    //
+    // `mobile` is in there too and `register_member` ignores it, deriving the
+    // stored number from `auth.users.phone` instead. See
+    // `buildRegistrationPayload`.
+    const payload = buildRegistrationPayload(values)
+    const phone = toE164(values.mobile)
 
-      const { data, error } = await supabase.auth.signUp({
-        email: normalise('email', values.email),
-        password: values.password,
-        options: { data: payload },
-      })
+    const { error } = await requestOtp(phone, { shouldCreateUser: true, data: payload })
 
-      if (error) throw error
+    setSubmitting(false)
 
-      // `on_auth_user_created` has already run inside GoTrue's own insert, so
-      // the Member ID exists whether or not we can read it back yet.
-      const memberCode = data?.session ? await readBackMemberCode() : null
-
-      /* 5. The outcome, into the aria-live region. */
-      setResult({
-        memberCode,
-        needsEmailConfirmation: !data?.session,
-        email: normalise('email', values.email),
-        sponsorCode: sponsor.code,
-        sponsorName: sponsor.name,
-        leg: normalise('intended_leg', values.intended_leg),
-      })
-
-      // R14.16's converse: on success the password is cleared from memory. The
-      // rest is kept so the success panel can quote it back.
-      setValues((previous) => ({ ...previous, password: '' }))
-    } catch (error) {
+    if (error) {
       console.error('[Jeevon] Registration failed:', error)
-      // R14.16: display the reason and retain every entered value except the
-      // password. The password is cleared because a failed submit is the one
-      // moment a password is most likely to be the thing that was wrong, and
-      // leaving it in a form the applicant may walk away from is worse.
+      // R14.16: display the reason and retain every entered value, so the
+      // applicant fixes one field rather than refilling twenty-two.
       setSubmitError(messageFor(error))
-      setValues((previous) => ({ ...previous, password: '' }))
-      setTouched((previous) => ({ ...previous, password: false }))
-    } finally {
-      setSubmitting(false)
+      return
     }
+
+    setSentTo(phone)
+    setCooldown(RESEND_COOLDOWN_S)
+    setStep('code')
+  }
+
+  /**
+   * Step two: confirm the number and collect the Member ID.
+   *
+   * The registration is already done. This proves the handset is the
+   * applicant's, which is what turns the account from "created" into "usable",
+   * and the session it produces is what lets `session_state()` be read for the
+   * Member ID.
+   */
+  async function handleVerify(event) {
+    event.preventDefault()
+    setSubmitError(null)
+
+    const code = otp.trim()
+
+    if (!code) {
+      setOtpError('Please enter the code we sent you.')
+      return
+    }
+    if (!OTP_SHAPE.test(code)) {
+      setOtpError(`The code is ${OTP_LENGTH} digits.`)
+      return
+    }
+
+    setOtpError(null)
+    setSubmitting(true)
+
+    const { error } = await verifyOtp(sentTo, code)
+
+    if (error) {
+      console.error('[Jeevon] Could not verify the registration code:', error)
+      setSubmitError(messageFor(error))
+      setOtp('')
+      setSubmitting(false)
+      return
+    }
+
+    // There is a session now, so unlike the old email-confirmation flow the
+    // Member ID can always be read back. `null` here means the read was slow or
+    // failed, not that the registration did not happen.
+    const memberCode = await readBackMemberCode()
+
+    setResult({
+      memberCode,
+      mobile: values.mobile,
+      email: normalise('email', values.email),
+      sponsorCode: sponsor.code,
+      sponsorName: sponsor.name,
+      leg: normalise('intended_leg', values.intended_leg),
+    })
+
+    setSubmitting(false)
+  }
+
+  /** Send another code to the same number. */
+  async function handleResend() {
+    if (cooldown > 0 || resending) return
+
+    setSubmitError(null)
+    setResending(true)
+
+    // `shouldCreateUser: true` again, and harmlessly so: GoTrue finds the
+    // existing unconfirmed user and re-sends rather than inserting a second
+    // one, so the trigger does not run twice and no second Member ID is issued.
+    const { error } = await requestOtp(sentTo, { shouldCreateUser: true })
+
+    setResending(false)
+
+    if (error) {
+      console.error('[Jeevon] Could not resend the registration code:', error)
+      setSubmitError(messageFor(error))
+      return
+    }
+
+    setOtp('')
+    setCooldown(RESEND_COOLDOWN_S)
+  }
+
+  /** Back to the form, to register again on a different number. */
+  function handleUseAnotherNumber() {
+    setStep('form')
+    setSentTo(null)
+    setOtp('')
+    setOtpError(null)
+    setCooldown(0)
+    setSubmitError(null)
+    setTouched((previous) => ({ ...previous, mobile: false }))
   }
 
   /* ---- Rendering ------------------------------------------------------- */
@@ -467,12 +618,35 @@ export default function RegisterPage() {
     return <RegistrationComplete result={result} />
   }
 
+  if (step === 'code') {
+    return (
+      <VerifyStep
+        uid={uid}
+        mobile={values.mobile}
+        otp={otp}
+        otpError={otpError}
+        submitError={submitError}
+        submitting={submitting}
+        resending={resending}
+        cooldown={cooldown}
+        onOtpChange={(next) => {
+          setOtp(next.replace(/\D/g, ''))
+          setOtpError(null)
+          setSubmitError(null)
+        }}
+        onVerify={handleVerify}
+        onResend={handleResend}
+        onUseAnotherNumber={handleUseAnotherNumber}
+      />
+    )
+  }
+
   return (
     <AuthShell
       width="lg"
       eyebrow="Join Jeevon"
       title="Register as a distributor"
-      intro="Registration is free. You will receive a Member ID straight away, and you can activate your account later with an E-PIN."
+      intro="Registration is free. We text a code to your mobile number to confirm it, you get a Member ID straight away, and you can activate your account later with an E-PIN."
       footer={
         <p>
           Already have a Member ID?{' '}
@@ -538,40 +712,9 @@ export default function RegisterPage() {
           </fieldset>
         ))}
 
-        {/* ---- The login ------------------------------------------------ */}
-        <fieldset className="mt-10">
-          <legend className="text-xs font-semibold tracking-[0.18em] text-sage-600 uppercase">
-            Your login
-          </legend>
-
-          <div className="mt-5 grid gap-5 sm:grid-cols-2">
-            <Field
-              id={fieldId('password')}
-              label="Password"
-              error={visibleErrors.password}
-              hint="At least 8 characters."
-              className="sm:col-span-2"
-            >
-              <input
-                id={fieldId('password')}
-                name="password"
-                type="password"
-                value={values.password}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                autoComplete="new-password"
-                required
-                aria-invalid={Boolean(visibleErrors.password)}
-                aria-describedby={describedBy(
-                  fieldId('password'),
-                  visibleErrors.password,
-                  'At least 8 characters.',
-                )}
-                className={`${CONTROL_CLASSES} ${borderClasses(visibleErrors.password)}`}
-              />
-            </Field>
-          </div>
-        </fieldset>
+        {/* There is no "Your login" section any more. The login is the mobile
+            number collected above, and the credential is the code that number
+            is about to receive — so there is nothing left to put here. */}
 
         {/* ---- Submit --------------------------------------------------- */}
         <div className="mt-10 flex flex-col gap-4 border-t border-sand/60 pt-8 sm:flex-row sm:items-center sm:justify-between">
@@ -593,7 +736,7 @@ export default function RegisterPage() {
                 Registering…
               </>
             ) : (
-              'Register free'
+              'Register and send code'
             )}
           </button>
         </div>
@@ -689,22 +832,170 @@ function RegistrationField({ field, id, value, error, onChange, onBlur }) {
           className={`${shared.className} resize-y`}
         />
       ) : (
-        <input
-          {...shared}
-          type={field.type}
-          inputMode={field.inputMode}
-          placeholder={field.placeholder}
-          autoComplete={field.autoComplete}
-          // The 18-year rule in the native picker as well as in the error text,
-          // so the invalid dates are not offered in the first place.
-          max={field.maxIsAdultDob ? latestAdultDob() : undefined}
-          // `style` rather than a Tailwind class because `text-transform` on an
-          // input is presentation only — the value in state is normalised by
-          // `lib/validate.js`, which is what the database sees.
-          style={field.uppercase ? { textTransform: 'uppercase' } : undefined}
-        />
+        <div className={field.prefix ? 'flex items-stretch gap-2' : undefined}>
+          {field.prefix && (
+            // Rendered as text, not as an editable field: the country code is a
+            // constant (`PHONE_COUNTRY_CODE`), and a prefix a registrant can
+            // type into is a prefix they can type twice.
+            <span
+              aria-hidden="true"
+              className="inline-flex shrink-0 items-center rounded-2xl border border-sand bg-cream/60 px-3.5 text-base text-ink-soft"
+            >
+              {field.prefix}
+            </span>
+          )}
+          <input
+            {...shared}
+            type={field.type}
+            inputMode={field.inputMode}
+            maxLength={field.maxLength}
+            placeholder={field.placeholder}
+            autoComplete={field.autoComplete}
+            // The 18-year rule in the native picker as well as in the error text,
+            // so the invalid dates are not offered in the first place.
+            max={field.maxIsAdultDob ? latestAdultDob() : undefined}
+            // `style` rather than a Tailwind class because `text-transform` on an
+            // input is presentation only — the value in state is normalised by
+            // `lib/validate.js`, which is what the database sees.
+            style={field.uppercase ? { textTransform: 'uppercase' } : undefined}
+          />
+        </div>
       )}
     </Field>
+  )
+}
+
+/* -------------------------------------------------------------------------- */
+/* Step two                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Confirm the mobile number with the code it just received.
+ *
+ * A separate screen rather than a field appended to the form, because by the
+ * time it renders the registration has ALREADY been written — GoTrue signed the
+ * number up before it sent the message, and `on_auth_user_created` issued the
+ * Member ID inside that insert. Leaving twenty-two live fields on screen would
+ * invite the applicant to correct an answer that is no longer theirs to correct.
+ *
+ * So the panel says what has happened, in those words, and offers the only two
+ * things that are still true choices: another copy of the code, or a different
+ * number.
+ */
+function VerifyStep({
+  uid,
+  mobile,
+  otp,
+  otpError,
+  submitError,
+  submitting,
+  resending,
+  cooldown,
+  onOtpChange,
+  onVerify,
+  onResend,
+  onUseAnotherNumber,
+}) {
+  const id = `${uid}-otp`
+  const hint = `The ${OTP_LENGTH} digits we sent to +91 ${mobile}.`
+  const inputRef = useRef(null)
+
+  useEffect(() => {
+    inputRef.current?.focus()
+  }, [])
+
+  return (
+    <AuthShell
+      eyebrow="One more step"
+      title="Confirm your mobile number"
+      intro={`We have sent a ${OTP_LENGTH}-digit code to +91 ${mobile}. Enter it to finish and see your Member ID.`}
+      footer={
+        <p>
+          Already have a Member ID?{' '}
+          <Link to="/login" className="font-semibold text-sage-700 underline hover:text-sage-800">
+            Sign in
+          </Link>
+        </p>
+      }
+    >
+      <div className="mb-8 rounded-2xl border border-sage-200 bg-sage-50 px-4 py-4 text-sm">
+        <div className="flex items-start gap-3">
+          <CheckCircleIcon className="mt-0.5 size-5 shrink-0 text-sage-600" />
+          <p className="text-sage-800">
+            <strong className="font-semibold">Your details are in and your Member ID has been
+            issued.</strong>{' '}
+            Confirming this number is what lets you sign in and see it.
+          </p>
+        </div>
+      </div>
+
+      <StatusRegion>{submitError && <ErrorPanel>{submitError}</ErrorPanel>}</StatusRegion>
+
+      <form onSubmit={onVerify} noValidate className="grid gap-5">
+        <Field id={id} label="Verification code" error={otpError} hint={hint}>
+          <input
+            ref={inputRef}
+            id={id}
+            name="otp"
+            type="text"
+            inputMode="numeric"
+            maxLength={OTP_LENGTH}
+            value={otp}
+            onChange={(event) => onOtpChange(event.target.value)}
+            // The one token browsers and mobile keyboards use to offer the code
+            // straight from the SMS notification.
+            autoComplete="one-time-code"
+            placeholder="123456"
+            required
+            aria-invalid={Boolean(otpError)}
+            aria-describedby={describedBy(id, otpError, hint)}
+            className={`${CONTROL_CLASSES} ${borderClasses(otpError)} font-mono tracking-[0.3em]`}
+          />
+        </Field>
+
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+          <button
+            type="button"
+            onClick={onResend}
+            disabled={cooldown > 0 || resending}
+            className="font-medium text-sage-700 underline hover:text-sage-800 disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+          >
+            {resending ? 'Sending…' : cooldown > 0 ? `Resend code in ${cooldown}s` : 'Resend code'}
+          </button>
+
+          <button
+            type="button"
+            onClick={onUseAnotherNumber}
+            className="font-medium text-sage-700 underline hover:text-sage-800"
+          >
+            Use a different number
+          </button>
+        </div>
+
+        <p className="text-xs leading-relaxed text-muted">
+          Registering again on a different number creates a second Member ID. If you mistyped this
+          one, call or WhatsApp Jeevon support and we will remove the unconfirmed registration.
+        </p>
+
+        <div className="flex justify-end border-t border-sand/60 pt-6">
+          <button
+            type="submit"
+            disabled={submitting}
+            aria-busy={submitting}
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-sage-600 px-8 py-3.5 text-base font-semibold text-ivory shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700 hover:shadow-lift disabled:translate-y-0 disabled:cursor-not-allowed disabled:bg-sage-400 disabled:shadow-none"
+          >
+            {submitting ? (
+              <>
+                <SpinnerIcon className="size-5" />
+                Confirming…
+              </>
+            ) : (
+              'Confirm and finish'
+            )}
+          </button>
+        </div>
+      </form>
+    </AuthShell>
   )
 }
 
@@ -838,19 +1129,19 @@ function LegChoice({ uid, value, error, onChange, onBlur }) {
 /**
  * The success panel.
  *
- * Two shapes, because the stack decides which one applies. When GoTrue issues a
- * session at sign-up, the Member ID is read back and shown. When email
- * confirmation is required — which is how the live project is configured, with
- * `mailer_autoconfirm` off — `signUp` returns no session, so `session_state()`
- * has nothing to answer with and the Member ID cannot be shown yet. It *exists*
- * either way: `on_auth_user_created` ran inside GoTrue's insert.
+ * One shape now, where the email flow needed two. A verified OTP leaves a live
+ * session, so `session_state()` can always be asked for the Member ID — there is
+ * no "registered but not yet confirmed" state left to describe, because
+ * confirming the number IS the second step and this screen is only reached after
+ * it succeeded.
  *
- * So the second shape says what happened, what to do next, and where the Member
- * ID will appear, rather than inventing a value or claiming the registration
- * only half worked.
+ * `memberCode` can still be `null`, and that means one thing only: the read-back
+ * was slow or failed. The Member ID exists regardless —
+ * `on_auth_user_created` issued it inside GoTrue's insert — so the panel omits
+ * the row rather than claiming the registration half worked.
  */
 function RegistrationComplete({ result }) {
-  const { memberCode, needsEmailConfirmation, email, sponsorCode, sponsorName, leg } = result
+  const { memberCode, mobile, email, sponsorCode, sponsorName, leg } = result
 
   return (
     <AuthShell
@@ -866,18 +1157,9 @@ function RegistrationComplete({ result }) {
     >
       <StatusRegion>
         <SuccessPanel>
-          {needsEmailConfirmation ? (
-            <>
-              <strong className="font-semibold">Your registration is in.</strong> We have sent a
-              confirmation link to {email}. Open it to finish setting up your login — your Member
-              ID is waiting on your dashboard.
-            </>
-          ) : (
-            <>
-              <strong className="font-semibold">Your registration is complete.</strong> Your Member
-              ID has been issued and your account is ready to activate.
-            </>
-          )}
+          <strong className="font-semibold">Your registration is complete.</strong> Your mobile
+          number is confirmed, your Member ID has been issued, and your account is ready to
+          activate.
         </SuccessPanel>
       </StatusRegion>
 
@@ -888,6 +1170,18 @@ function RegistrationComplete({ result }) {
             <dd className="font-mono text-2xl font-semibold tracking-wide text-sage-700">
               {memberCode}
             </dd>
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-4">
+          <dt className="text-sm font-medium text-ink">Your login</dt>
+          <dd className="font-mono text-sm text-ink-soft">+91 {mobile}</dd>
+        </div>
+
+        {email && (
+          <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 py-4">
+            <dt className="text-sm font-medium text-ink">Email on file</dt>
+            <dd className="text-sm text-ink-soft">{email}</dd>
           </div>
         )}
 

@@ -95,10 +95,14 @@ async function createMember(client, { status = 'inactive', authUserId = null } =
   const code = nextMemberCode()
 
   const { rows } = await client.query(
+    // The mobile is '9' plus the six digits of the member code, so it is unique
+    // per row — which `members_mobile_unique`
+    // (20261128000000_phone_auth.sql) now requires, the mobile having become
+    // the login identity. A shared '9876543210' fails the second insert.
     `insert into public.members (member_code, auth_user_id, full_name, mobile, email, status)
-     values ($1, $2, $3, '9876543210', $4, 'inactive')
+     values ($1, $2, $3, $4, $5, 'inactive')
      returning id, member_code, status`,
-    [code, uid, `Member ${code}`, `${code.toLowerCase()}@helpers.test`],
+    [code, uid, `Member ${code}`, `9${code.slice(3)}`, `${code.toLowerCase()}@helpers.test`],
   )
   const member = { ...rows[0], authUserId: uid }
 

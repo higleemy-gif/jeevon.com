@@ -24,10 +24,21 @@
  *   members_intended_leg_...   intended_leg is null or intended_leg in ('left','right')
  *   members_member_code_format member_code ~ '^JEE[0-9]{6}$'   (the sponsor's shape)
  *
- * Two rules have no database counterpart and are the browser's alone:
- * the email shape, because `members.email` is plain `text` with only a UNIQUE
- * index, and the password length, because the password never reaches `members`
- * at all — GoTrue owns it and enforces its own 8-character minimum.
+ * Two rules do not mirror a constraint and are the browser's alone.
+ *
+ * THE MOBILE RULE IS STRICTER THAN THE DATABASE'S, deliberately. The column
+ * CHECK is `^[0-9]{7,15}$` — wide enough for any country — but the form takes
+ * an Indian national number and prefixes `+91` before handing it to GoTrue, so
+ * the only input that can produce a number Twilio will deliver to is exactly
+ * ten digits. Accepting seven here would send an OTP into the void and report
+ * success. The stored value is the twelve digits of the E.164 number
+ * (`919876543210`), which the column CHECK is happy with.
+ *
+ * THE EMAIL RULE IS A SHAPE CHECK ON AN OPTIONAL FIELD. Email is no longer a
+ * login — the mobile number is the only identity, and nothing is ever sent to
+ * the address — so a blank email is valid. A present one still has to look like
+ * an address, because the one thing worse than no email is a misspelt one
+ * stored as though it were reachable.
  *
  * Pure module: no I/O, no React, no Supabase. The sponsor's *existence* is a
  * server question answered by `rpc('validate_sponsor')`; this file only checks
@@ -39,7 +50,16 @@
 /* -------------------------------------------------------------------------- */
 
 export const MEMBER_CODE_SHAPE = /^JEE[0-9]{6}$/
-export const MOBILE_SHAPE = /^[0-9]{7,15}$/
+
+/**
+ * An Indian national mobile number: exactly ten digits.
+ *
+ * Stricter than `members_mobile_format` (`^[0-9]{7,15}$`) on purpose — see the
+ * module comment. Ten digits is what `toE164` can turn into a number Twilio
+ * will actually deliver an OTP to.
+ */
+export const MOBILE_SHAPE = /^[0-9]{10}$/
+
 export const PAN_SHAPE = /^[A-Z]{5}[0-9]{4}[A-Z]$/
 export const PINCODE_SHAPE = /^[0-9]{6}$/
 export const IFSC_SHAPE = /^[A-Z]{4}0[A-Z0-9]{6}$/
@@ -56,7 +76,55 @@ export const IFSC_SHAPE = /^[A-Z]{4}0[A-Z0-9]{6}$/
  */
 export const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 
-export const MINIMUM_PASSWORD_LENGTH = 8
+/* -------------------------------------------------------------------------- */
+/* The phone identity                                                        */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The dialling code every Jeevon number is assumed to carry.
+ *
+ * Jeevon is an Indian business and the form asks for an Indian mobile number,
+ * so the country code is a constant rather than a field: one less thing to get
+ * wrong on a phone keyboard, and one less way to send an OTP to the wrong
+ * country. Named rather than inlined at the four call sites that build an E.164
+ * number, because the day this needs a second country is the day it must be
+ * changed in exactly one place.
+ */
+export const PHONE_COUNTRY_CODE = '+91'
+
+/** GoTrue's default SMS OTP length, and what the verify field expects. */
+export const OTP_LENGTH = 6
+
+/** The OTP as typed: six digits, nothing else. */
+export const OTP_SHAPE = /^[0-9]{6}$/
+
+/**
+ * Turn a ten-digit national number into the E.164 form GoTrue requires.
+ *
+ * `signInWithOtp` and `verifyOtp` both take `phone`, and both want
+ * `+919876543210`. GoTrue matches an existing user on this exact string, so the
+ * two calls MUST build it identically — a sign-in that spells the number
+ * differently from the registration that created it looks, to GoTrue, like a
+ * different person.
+ *
+ * Non-digits are stripped first, so a number pasted as `+91 98765 43210` or
+ * `098765-43210` normalises to the same ten digits the form validated. A number
+ * that already carries the country code, or a leading trunk `0`, has it removed
+ * rather than doubled.
+ *
+ * @param {string} mobile
+ * @returns {string} E.164, e.g. `+919876543210`.
+ */
+export function toE164(mobile) {
+  let digits = String(mobile ?? '').replace(/\D/g, '')
+
+  // `+91 98765 43210` pasted whole, or a number typed with the trunk prefix.
+  if (digits.length === 12 && digits.startsWith('91')) digits = digits.slice(2)
+  else if (digits.length === 11 && digits.startsWith('0')) digits = digits.slice(1)
+
+  return `${PHONE_COUNTRY_CODE}${digits}`
+}
+
 export const MINIMUM_AGE_YEARS = 18
 
 export const GENDERS = Object.freeze(['male', 'female', 'other'])
@@ -67,8 +135,12 @@ export const LEGS = Object.freeze(['left', 'right'])
  * Every field the registration form collects, in the DOM order it declares them.
  *
  * `focusFirstError` walks this list to decide where focus lands, so the order is
- * behaviour rather than documentation. Also used to build the empty form state,
- * which is why the password is in it even though it is never part of the payload.
+ * behaviour rather than documentation. Also used to build the empty form state.
+ *
+ * There is no `password` in it any more, and no `otp` either. The password is
+ * gone from the product. The OTP is not a registration field: it is collected on
+ * a second screen that only exists after the first one has been submitted and an
+ * SMS has been sent, so it has its own field order and its own validation.
  */
 export const REGISTRATION_FIELDS = Object.freeze([
   'sponsor_code',
@@ -93,17 +165,20 @@ export const REGISTRATION_FIELDS = Object.freeze([
   'nominee_name',
   'nominee_relation',
   'nominee_dob',
-  'password',
 ])
 
-/** R14.2: exactly these six are required; every other field is optional. */
+/**
+ * R14.2: exactly these four are required; every other field is optional.
+ *
+ * `email` left this list when it stopped being the login. `mobile` is on it
+ * twice over — once because the member has to be reachable, and once because it
+ * IS the login, so a registration without one cannot produce an account at all.
+ */
 export const REQUIRED_FIELDS = Object.freeze([
   'sponsor_code',
   'intended_leg',
   'full_name',
   'mobile',
-  'email',
-  'password',
 ])
 
 /** A blank form, with every field present so no input is ever uncontrolled. */
@@ -143,11 +218,6 @@ export function normalise(field, value) {
     case 'marital_status':
     case 'email':
       return text.trim().toLowerCase()
-    case 'password':
-      // Never trimmed: a leading or trailing space is a legitimate character in
-      // a password, and silently removing it would lock the member out of the
-      // account they just created.
-      return text
     default:
       return text.trim()
   }
@@ -243,30 +313,28 @@ export function validateRegistration(values = {}, { today = new Date() } = {}) {
     errors.full_name = 'That name looks too short.'
   }
 
-  // Validated on the digits alone, so +91 98765 43210 passes and reaches the
-  // database as 919876543210 — which is exactly what `register_member` stores.
+  // THE LOGIN. Validated on the digits alone, so `+91 98765 43210` and
+  // `09876543210` both pass: `normalise` strips the punctuation and `toE164`
+  // strips a country code or trunk prefix before GoTrue sees it. Ten digits,
+  // because that is the only length `+91` can be prefixed to and still address
+  // a real handset — a seven-digit number would be accepted by the column CHECK
+  // and then silently fail to receive an SMS.
   const mobile = value('mobile')
   if (!mobile) {
-    errors.mobile = 'Please enter a mobile number so we can reach you.'
+    errors.mobile = 'Please enter your mobile number — it is how you will sign in.'
   } else if (!MOBILE_SHAPE.test(mobile)) {
-    errors.mobile = 'Enter a mobile number with 7 to 15 digits.'
-  }
-
-  const email = value('email')
-  if (!email) {
-    errors.email = 'Please enter your email address.'
-  } else if (!EMAIL_SHAPE.test(email)) {
-    errors.email = 'Enter an email address like name@example.com.'
-  }
-
-  const password = value('password')
-  if (!password) {
-    errors.password = 'Please choose a password for your new login.'
-  } else if (password.length < MINIMUM_PASSWORD_LENGTH) {
-    errors.password = `Please choose a password of at least ${MINIMUM_PASSWORD_LENGTH} characters.`
+    errors.mobile = 'Enter a 10-digit Indian mobile number, without the +91.'
   }
 
   /* ---- Optional, but shaped when supplied ------------------------------ */
+
+  // Optional since the move to phone sign-in: nothing is sent to this address
+  // and nothing authenticates against it. A present one still has to look like
+  // an address.
+  const email = value('email')
+  if (email && !EMAIL_SHAPE.test(email)) {
+    errors.email = 'Enter an email address like name@example.com, or leave it blank.'
+  }
 
   const pan = value('pan')
   if (pan && !PAN_SHAPE.test(pan)) {
@@ -315,18 +383,37 @@ export function validateRegistration(values = {}, { today = new Date() } = {}) {
 /**
  * The payload `register_member` reads, built from validated form values.
  *
- * Three things are deliberately absent. The **password**, because GoTrue takes
- * it as its own argument and a password in `raw_user_meta_data` would be stored
- * in a readable column forever. The **email**, because `register_member` takes
- * it from the auth user rather than the payload — GoTrue owns the login
- * identity. And **`status`, `member_code`, `placement_parent_id` and `leg`**,
- * because registration never places and never activates (Property 17); a
- * payload that carried them would be silently ignored, which is worse than not
- * sending them.
+ * This becomes `options.data` on `signInWithOtp`, which GoTrue writes to
+ * `auth.users.raw_user_meta_data`, which the `on_auth_user_created` trigger
+ * passes straight to `register_member`. So the keys here are the database's own
+ * payload keys and nothing in between renames them.
+ *
+ * **`email` IS in the payload now**, and that reversal is the whole of the move
+ * to phone sign-in. It used to be excluded because `register_member` read the
+ * address from the auth user — GoTrue owned the login identity. The identity is
+ * now the phone number, which `register_member` still reads from the auth user
+ * (`auth.users.phone`), and the email has been demoted to an ordinary optional
+ * profile field, which means it has to travel the same way every other profile
+ * field does.
+ *
+ * **`mobile` is in the payload too, and `register_member` ignores it.** That is
+ * not an oversight worth tidying: the stored mobile is derived from the number
+ * GoTrue actually sent the OTP to, never from what the form submitted, because
+ * the form is not the authority on which handset answered. It is sent anyway so
+ * that `raw_user_meta_data` records what the registrant typed, which is what a
+ * support conversation about a mistyped number starts from.
+ *
+ * Two things are still deliberately absent. There is no **password** because
+ * there is no password. And there is no **`status`, `member_code`,
+ * `placement_parent_id` or `leg`**, because registration never places and never
+ * activates (Property 17); a payload that carried them would be silently
+ * ignored, which is worse than not sending them.
  *
  * Empty optional fields are omitted rather than sent as `''`, so the database
  * stores NULL by `nullif(btrim(...), '')` agreeing with us rather than by
- * cleaning up after us.
+ * cleaning up after us. That is also what makes a blank email arrive as a
+ * missing key, which is the case `register_member`'s `nullif` turns into NULL
+ * and skips the duplicate check for.
  *
  * @param {Record<string, string>} values
  * @returns {Record<string, string>}
@@ -335,7 +422,6 @@ export function buildRegistrationPayload(values = {}) {
   const payload = {}
 
   for (const field of REGISTRATION_FIELDS) {
-    if (field === 'password' || field === 'email') continue
     const normalised = normalise(field, values[field])
     if (normalised !== '') payload[field] = normalised
   }

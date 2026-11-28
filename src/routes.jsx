@@ -41,17 +41,21 @@ import { IS_ADMIN_APP } from './config/appRole'
 /* -------------------------------------------------------------------------- */
 
 /**
- * The `auth` chunk: the three public auth pages plus `lib/validate.js` and the
+ * The `auth` chunk: the two public auth pages plus `lib/validate.js` and the
  * form primitives they share with the landing page.
  *
  * Split because most visitors never sign in, and the registration form is the
- * largest form in the application — twenty-three fields and its own validator.
- * Rollup emits this as one chunk because all three modules are reached only
- * through these three `import()` calls.
+ * largest form in the application — twenty-two fields and its own validator.
+ * Rollup emits this as one chunk because both modules are reached only through
+ * these two `import()` calls.
+ *
+ * There were three. `ForgotPasswordPage` is gone along with the password: the
+ * login is a mobile number and a one-time SMS code, so the recovery flow and
+ * the ordinary sign-in flow are now the same two calls, and a member who cannot
+ * get in asks for another code on `/login`.
  */
 const RegisterPage = lazy(() => import('./components/auth/RegisterPage'))
 const LoginPage = lazy(() => import('./components/auth/LoginPage'))
-const ForgotPasswordPage = lazy(() => import('./components/auth/ForgotPasswordPage'))
 
 /**
  * The member dashboard chunk: the layout and its six screens. Split from the
@@ -89,7 +93,6 @@ export default function AppRoutes() {
              which sends an unauthenticated visitor to the admin sign-in. */
           <>
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             <Route element={<RequireAuth />}>
               <Route element={<RequireAdmin />}>
@@ -118,7 +121,6 @@ export default function AppRoutes() {
 
             <Route path="/register" element={<RegisterPage />} />
             <Route path="/login" element={<LoginPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
 
             {/* `RequireAuth` admits an `inactive` member (R2.8) and ejects a
                 `blocked` one (R2.9). It also mounts the live-state poll, so the

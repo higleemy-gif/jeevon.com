@@ -25,9 +25,32 @@ export const GENERIC_MESSAGE =
 
 /**
  * One message, two sources: `JV102` is our pre-check inside `register_member`
- * and `user_already_exists` is GoTrue's own refusal. Same remedy, same string.
+ * and `phone_exists` / `user_already_exists` is GoTrue's own refusal. Same
+ * remedy, same string.
  */
-const EMAIL_TAKEN = 'That email address is already registered. Try signing in instead.'
+const PHONE_TAKEN = 'That mobile number is already registered. Sign in instead.'
+
+/**
+ * The email is no longer a login, so this one does NOT say "try signing in
+ * instead" — there is nothing to sign in with. The remedy is a different
+ * address, or none at all, because the field is optional.
+ */
+const EMAIL_TAKEN =
+  'That email address is already on another member’s account. Use a different one, or leave the field blank.'
+
+/**
+ * `JV102` covers both identities and arrives without telling us which.
+ *
+ * `register_member` raises it for a duplicate `mobile` and for a duplicate
+ * `email`, distinguished by the error's `column` — which PostgREST does not
+ * forward, and which GoTrue does not forward either, because both JV102s are
+ * raised inside the `auth.users` trigger and come back wrapped as
+ * `unexpected_failure`. So rather than guess, the message names both and gives
+ * the remedy for each. Honest, and it reaches a browser roughly never: the
+ * duplicate number is refused by `phone_exists` one layer earlier.
+ */
+const IDENTITY_TAKEN =
+  'That mobile number or email address is already registered. Sign in with your number, or register with a different one.'
 
 /** `JV101` and `JV300` are the same mistake seen from two layers. */
 const CHOOSE_A_LEG = 'Please choose Left or Right.'
@@ -54,14 +77,20 @@ export const MESSAGES = Object.freeze({
   // reading the Postgres log needs the same string the UI would have shown.
   JV100: 'That Sponsor ID is not a valid active sponsor.',
   JV101: CHOOSE_A_LEG,
-  JV102: EMAIL_TAKEN,
+  JV102: IDENTITY_TAKEN,
   JV104: 'We could not issue a Member ID just now. Please try again.',
 
   /* ---- JV11x — one code per non-editable `members` column --------------- */
   // JV110 sponsor_id          JV114 activated_pin
   // JV111 placement_parent_id JV115 member_code
   // JV112 leg                 JV116 auth_user_id
-  // JV113 status              JV117 email
+  // JV113 status              JV117 mobile
+  //
+  // JV117 named `email` until 20261128010000_identity_fixes.sql, which swapped
+  // the two: the mobile number became the login identity and was frozen, and
+  // the email became an optional profile field a member may edit. One message
+  // covers every code in this range, so nothing here had to move with it — but
+  // the mapping above is what a developer reads to find the column.
   JV110: 'That field cannot be changed from your account.',
   JV111: 'That field cannot be changed from your account.',
   JV112: 'That field cannot be changed from your account.',
@@ -130,19 +159,75 @@ export const MESSAGES = Object.freeze({
   /* ---- PostgREST ------------------------------------------------------- */
   PGRST301: 'Your session has expired. Please sign in again.',
 
-  /* ---- GoTrue ---------------------------------------------------------- */
-  user_already_exists: EMAIL_TAKEN,
+  /* ---- GoTrue — phone OTP ---------------------------------------------- */
+  // The login is a mobile number and a six-digit SMS code, so these are the
+  // codes a member actually meets. Every one of them is a real GoTrue error
+  // code, not a message match: see
+  // https://supabase.com/docs/guides/auth/debugging/error-codes
+
+  // The number already has an account. GoTrue refuses before our trigger runs.
+  phone_exists: PHONE_TAKEN,
+  user_already_exists: PHONE_TAKEN,
+
+  // Kept although the email provider is disabled: `members_email_key` still
+  // refuses a second member the same optional address, and a stack with the
+  // email provider left on would surface the collision under this code.
   email_exists: EMAIL_TAKEN,
-  invalid_credentials: 'Email address or password is incorrect.',
-  weak_password: 'Please choose a password of at least 8 characters.',
+
+  // The code was wrong, or it was right an hour ago. GoTrue returns
+  // `otp_expired` for both a stale code and a mistyped one, and that conflation
+  // is helpful here rather than vague: either way the remedy is a fresh code.
+  otp_expired: 'That code is wrong or has expired. Ask for a new one and try again.',
+
+  // `signInWithOtp` with `shouldCreateUser: false` for a number that has no
+  // account returns this code, as does an SMS provider that is switched off.
+  // `LoginPage` handles the first meaning itself — it is the only caller that
+  // can be in that situation — so this string covers the second.
+  otp_disabled: `We could not send a code to that number just now. ${SUPPORT_HINT}`,
+  phone_provider_disabled: `Phone sign-in is not available just now. ${SUPPORT_HINT}`,
+
+  // Twilio refused the message or failed to accept it.
+  sms_send_failed: `We could not send the code to that number. Check the number, then try again. ${SUPPORT_HINT}`,
+
+  // The two rate limits, which are different problems with different waits: one
+  // number asking repeatedly, versus one browser asking repeatedly.
+  over_sms_send_rate_limit:
+    'We have sent several codes to that number already. Please wait a few minutes before asking for another.',
   over_request_rate_limit: 'Too many attempts just now. Please wait a minute and try again.',
-  email_not_confirmed: 'Please confirm your email address before signing in.',
-  same_password: 'Please choose a password you have not used before.',
+
+  // The phone was never confirmed, so the account is half-made: ask for a code
+  // and verify it, which is the same thing as signing in.
+  phone_not_confirmed: 'That number has not been confirmed yet. Ask for a code to finish signing in.',
+
+  // A number GoTrue cannot parse. The form's own 10-digit rule catches this
+  // first, so reaching it means the number got past `toE164` malformed.
+  validation_failed: 'That mobile number does not look right. Enter 10 digits, without the +91.',
+
+  signup_disabled: `New registrations are closed just now. ${SUPPORT_HINT}`,
+
   // GoTrue wraps any exception out of `on_auth_user_created` in this one code,
   // which is why Decision 2 pre-checks every failure a real registrant can hit.
   unexpected_failure:
     'We could not complete your registration. Please check your details and try again.',
 })
+
+/**
+ * What `LoginPage` says when the number has no account.
+ *
+ * Exported rather than mapped onto `otp_disabled` in `MESSAGES`, because that
+ * code has two meanings and only the caller knows which one applies: a page
+ * that passed `shouldCreateUser: false` is being told "no such user", while any
+ * other caller is being told "the SMS provider is off".
+ *
+ * NOTE, since R4.7 said the opposite for passwords: this message IS an account
+ * enumeration oracle, and that is now a deliberate trade. With a password form,
+ * one message for two failures cost nothing. With an OTP there is no second
+ * secret to be vague about — the alternative is telling an unregistered visitor
+ * that a code is on its way, then leaving them on a verify screen waiting for
+ * an SMS that will never arrive, with no way to tell that from a slow network.
+ * Naming the real problem is worth more than hiding which numbers are members.
+ */
+export const NUMBER_NOT_REGISTERED = 'This number is not registered.'
 
 /** The two faces of `JV210`, told apart by the error's `HINT`. */
 const JV210_BY_HINT = Object.freeze({

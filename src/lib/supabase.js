@@ -40,8 +40,10 @@ if (!isSupabaseConfigured && import.meta.env.DEV) {
 export const supabase = isSupabaseConfigured
   ? createClient(url, anonKey, {
       auth: {
-        // Members sign in with email + password, so the session must survive a
-        // page load and the access token must be renewed before it expires.
+        // Members sign in with a phone-number OTP, so the session must survive a
+        // page load and the access token must be renewed before it expires —
+        // more so than with a password, because the alternative to a restored
+        // session is another SMS, which costs money and patience.
         //
         // Both were false while this was a storefront with no users. Leaving
         // them false now would sign a member out on every page load, and would

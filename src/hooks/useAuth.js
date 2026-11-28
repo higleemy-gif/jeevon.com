@@ -17,7 +17,11 @@ import { isSessionFatal } from '../lib/errors'
  *   member: { memberCode: string, status: string, kycStatus: string }|null,
  *   isAdmin: boolean,
  *   refresh: () => Promise<void>,
- *   signIn: (email: string, password: string) => Promise<{ error: object|null }>,
+ *   requestOtp: (
+ *     phone: string,
+ *     options?: { shouldCreateUser?: boolean, data?: Record<string, string> },
+ *   ) => Promise<{ error: object|null }>,
+ *   verifyOtp: (phone: string, token: string) => Promise<{ error: object|null }>,
  *   signOut: (reason?: string, options?: { redirect?: boolean }) => Promise<void>,
  *   watchSession: () => () => void,
  * }}

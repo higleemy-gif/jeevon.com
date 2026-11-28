@@ -277,14 +277,36 @@ export async function fetchMembers({ search = '', status = '', page = 0, pageSiz
 
   const term = search.trim()
   if (term) {
-    // `or` with `ilike` across the three things an administrator actually types
-    // into a member search. Commas and parens are the filter language's own
-    // syntax, so they are stripped rather than escaped — a search for "a,b"
-    // should find nothing, not become two filters.
+    // `or` with `ilike` across what an administrator actually types into a
+    // member search. Commas and parens are the filter language's own syntax, so
+    // they are stripped rather than escaped — a search for "a,b" should find
+    // nothing, not become two filters.
     const safe = term.replace(/[(),*]/g, '')
-    query = query.or(
-      `member_code.ilike.%${safe}%,full_name.ilike.%${safe}%,email.ilike.%${safe}%`,
-    )
+
+    // MEMBER ID AND MOBILE ARE THE TWO IDENTITIES, and the mobile matters more
+    // than it reads. Since the move to phone sign-in, a member's number is what
+    // they give over the phone, what support asks for, and the only thing that
+    // is guaranteed to exist — the email is optional and most rural members have
+    // none, so a search that covered only Member ID, name and email could not
+    // find a large part of the network at all.
+    //
+    // The mobile is matched on DIGITS ONLY, against the digits of the stored
+    // value. `members.mobile` holds the E.164 number with the punctuation
+    // stripped (`919876543210`), while an administrator will type whatever is
+    // written on the enquiry in front of them: `98765 43210`, `+91 98765-43210`,
+    // or the ten digits alone. Normalising the term lets all of those match the
+    // one stored spelling, and a trailing `ilike` wildcard on both ends means
+    // the ten national digits still find the twelve-digit stored number.
+    const digits = safe.replace(/\D/g, '')
+
+    const filters = [`member_code.ilike.%${safe}%`]
+    if (digits) filters.push(`mobile.ilike.%${digits}%`)
+    filters.push(`full_name.ilike.%${safe}%`)
+    // Still searched, so an administrator who has an address and nothing else
+    // can use it — just no longer the only contact detail on the list.
+    filters.push(`email.ilike.%${safe}%`)
+
+    query = query.or(filters.join(','))
   }
 
   const from = page * pageSize

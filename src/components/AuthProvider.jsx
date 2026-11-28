@@ -28,11 +28,18 @@ import { supabase, isSupabaseConfigured } from '../lib/supabase'
  *     session,   // Supabase Session | null
  *     user,      // session.user | null
  *     member,    // { memberCode, status, kycStatus } | null
- *     isAdmin,   // boolean
- *     refresh,   // () => Promise<void>
- *     signIn,    // (email, password) => Promise<{ error }>
- *     signOut,   // (reason?, { redirect? }) => Promise<void>
+ *     isAdmin,    // boolean
+ *     refresh,    // () => Promise<void>
+ *     requestOtp, // (phone, { shouldCreateUser, data }) => Promise<{ error }>
+ *     verifyOtp,  // (phone, token) => Promise<{ error }>
+ *     signOut,    // (reason?, { redirect? }) => Promise<void>
  *   }
+ *
+ * There is no `signIn`. The mobile number is the only login identity and the
+ * only way in is an SMS one-time code, which takes two round trips: ask for the
+ * code, then exchange it for a session. Collapsing them into one function would
+ * mean holding the phone number somewhere between the two calls, and the only
+ * place that can honestly live is the form the member is looking at.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -220,9 +227,9 @@ export default function AuthProvider({ children }) {
       setSession(nextSession ?? null)
 
       if (nextSession) {
-        // SIGNED_IN, TOKEN_REFRESHED, USER_UPDATED, PASSWORD_RECOVERY: re-read,
-        // because a token refresh is the moment a block committed since the last
-        // read becomes visible.
+        // SIGNED_IN (which is what a successful `verifyOtp` emits),
+        // TOKEN_REFRESHED, USER_UPDATED: re-read, because a token refresh is the
+        // moment a block committed since the last read becomes visible.
         //
         // Only a GENUINE new sign-in (a different user, or the first one) blanks
         // `stateReady` so the guard waits for the member row. A token refresh for
@@ -326,25 +333,40 @@ export default function AuthProvider({ children }) {
     return () => setWatchers((count) => Math.max(0, count - 1))
   }, [])
 
-  /* ---- signIn ---------------------------------------------------------- */
+  /* ---- Signing in: two calls, because an OTP is two round trips -------- */
 
   /**
-   * Sign in with email and password.
+   * Ask GoTrue to send a six-digit OTP to this number over Twilio SMS.
    *
-   * R4.1: the address is matched case-insensitively after trimming, which GoTrue
-   * does server-side — normalised here as well so the value sent matches the
-   * value stored and a trailing space from a paste is never the reason a sign-in
-   * fails.
+   * This is half a sign-in. Nothing is signed in when it resolves and no session
+   * exists yet — `verifyOtp` below is the other half, and only it produces a
+   * session. Nothing on the context changes here.
+   *
+   * `shouldCreateUser` is the difference between registering and signing in, and
+   * it is the caller's to choose because only the caller knows which page it is.
+   * `RegisterPage` passes `true`: an unseen number becomes an `auth.users` row,
+   * the `on_auth_user_created` trigger turns it into a `members` row, and the
+   * `options.data` metadata is what carries the sponsor and the profile into
+   * `register_member`. `LoginPage` passes `false`, so a member who mistypes a
+   * digit gets "this number is not registered" instead of silently creating a
+   * second account with no sponsor and no Member ID.
+   *
+   * The number is converted to E.164 by `toE164` at the call site rather than
+   * here, so that the page can show the member the exact number an SMS is on its
+   * way to.
    *
    * Returns the error rather than throwing, because the caller is a form that
-   * has somewhere to put it. Never returns the session: the state it produced is
-   * already on the context by the time this resolves.
+   * has somewhere to put it.
    *
-   * @param {string} email
-   * @param {string} password
+   * @param {string} phone          E.164, e.g. `+919876543210`.
+   * @param {object} [options]
+   * @param {boolean} [options.shouldCreateUser=false]
+   * @param {Record<string, string>} [options.data]  Written to the new user's
+   *                                 `raw_user_meta_data`, and ignored by GoTrue
+   *                                 when the user already exists.
    * @returns {Promise<{ error: object|null }>}
    */
-  const signIn = useCallback(async (email, password) => {
+  const requestOtp = useCallback(async (phone, { shouldCreateUser = false, data } = {}) => {
     if (!isSupabaseConfigured) {
       return {
         error: {
@@ -354,9 +376,44 @@ export default function AuthProvider({ children }) {
       }
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: String(email ?? '').trim().toLowerCase(),
-      password: String(password ?? ''),
+    const { error } = await supabase.auth.signInWithOtp({
+      phone: String(phone ?? ''),
+      options: { shouldCreateUser, ...(data ? { data } : null) },
+    })
+
+    return { error: error ?? null }
+  }, [])
+
+  /**
+   * Exchange the code the member received for a session.
+   *
+   * `type: 'sms'` is not optional and not interchangeable with `'phone_change'`
+   * or `'email'`: GoTrue looks the one-time token up by type, so the wrong one
+   * reports an invalid code for a code that is perfectly valid.
+   *
+   * On success GoTrue emits `SIGNED_IN`, `onAuthStateChange` above picks it up
+   * and the context has the session and the member state by the time this
+   * resolves — which is why, like `signIn` before it, this returns only the
+   * error and never the session. The caller navigates; it does not wire state.
+   *
+   * @param {string} phone  The same E.164 string `requestOtp` was given.
+   * @param {string} token  The six digits as typed.
+   * @returns {Promise<{ error: object|null }>}
+   */
+  const verifyOtp = useCallback(async (phone, token) => {
+    if (!isSupabaseConfigured) {
+      return {
+        error: {
+          code: 'client_not_configured',
+          message: 'Supabase is not configured in this build.',
+        },
+      }
+    }
+
+    const { error } = await supabase.auth.verifyOtp({
+      phone: String(phone ?? ''),
+      token: String(token ?? '').trim(),
+      type: 'sms',
     })
 
     return { error: error ?? null }
@@ -423,11 +480,23 @@ export default function AuthProvider({ children }) {
       isAdmin,
       stateReady,
       refresh,
-      signIn,
+      requestOtp,
+      verifyOtp,
       signOut,
       watchSession,
     }),
-    [phase, session, member, isAdmin, stateReady, refresh, signIn, signOut, watchSession],
+    [
+      phase,
+      session,
+      member,
+      isAdmin,
+      stateReady,
+      refresh,
+      requestOtp,
+      verifyOtp,
+      signOut,
+      watchSession,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

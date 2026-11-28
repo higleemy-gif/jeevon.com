@@ -105,9 +105,18 @@ grant usage on schema storage to anon, authenticated, service_role;
 
 -- ─────────────────────────────────────────────────────────────────────────────
 -- 3. auth.users — the stand-in GoTrue's table. The columns the migration and the
---    on_auth_user_created trigger actually read: id, email, raw_user_meta_data,
+--    on_auth_user_created trigger actually read: id, PHONE, raw_user_meta_data,
 --    created_at. The rest mirror real Supabase names so a test row looks like a
 --    real one.
+--
+--    The phone column is the LOGIN IDENTITY and is not optional here. Since the
+--    move to phone-number OTP sign-in (20261128000000_phone_auth.sql),
+--    on_auth_user_created reads new.phone and register_member derives
+--    members.mobile from it. plpgsql resolves that reference when the trigger
+--    RUNS, so a stub without the column does not fail at migration time — it
+--    fails on the first registration, with a 42703 that looks nothing like the
+--    real cause. The email column is kept because it still exists in GoTrue and
+--    real rows carry it; nothing in the migration reads it any more.
 -- ─────────────────────────────────────────────────────────────────────────────
 create table if not exists auth.users (
   id                 uuid primary key default gen_random_uuid(),
@@ -115,8 +124,10 @@ create table if not exists auth.users (
   aud                text default 'authenticated',
   role               text default 'authenticated',
   email              text unique,
+  phone              text,
   encrypted_password text,
   email_confirmed_at timestamptz,
+  phone_confirmed_at timestamptz,
   last_sign_in_at    timestamptz,
   raw_app_meta_data  jsonb default '{}'::jsonb,
   raw_user_meta_data jsonb default '{}'::jsonb,
@@ -125,11 +136,17 @@ create table if not exists auth.users (
 );
 
 alter table auth.users add column if not exists email              text;
+alter table auth.users add column if not exists phone              text;
+alter table auth.users add column if not exists phone_confirmed_at timestamptz;
 alter table auth.users add column if not exists raw_user_meta_data jsonb default '{}'::jsonb;
 alter table auth.users add column if not exists raw_app_meta_data  jsonb default '{}'::jsonb;
 alter table auth.users add column if not exists created_at         timestamptz not null default now();
 
+-- Both are unique in real GoTrue, and both allow any number of nulls — which is
+-- what lets phone-only rows coexist (no email) alongside the seeded
+-- email-only administrator (no phone).
 create unique index if not exists users_email_unique_idx on auth.users (email);
+create unique index if not exists users_phone_unique_idx on auth.users (phone);
 
 grant select, insert, update, delete on auth.users to service_role, supabase_auth_admin;
 grant select on auth.users to authenticated;

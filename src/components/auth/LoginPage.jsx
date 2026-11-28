@@ -1,8 +1,9 @@
-import { useId, useMemo, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Link, Navigate, useLocation, useNavigate } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { HOME_PATH, IS_ADMIN_APP } from '../../config/appRole'
-import { messageFor, MESSAGES } from '../../lib/errors'
+import { messageFor, MESSAGES, NUMBER_NOT_REGISTERED } from '../../lib/errors'
+import { MOBILE_SHAPE, OTP_LENGTH, OTP_SHAPE, normalise, toE164 } from '../../lib/validate'
 import Field, { describedBy } from '../form/Field'
 import { CONTROL_CLASSES, borderClasses } from '../form/controls'
 import StatusRegion, { ErrorPanel } from '../form/StatusRegion'
@@ -11,41 +12,80 @@ import { AlertIcon, SpinnerIcon } from '../icons'
 import AuthShell from './AuthShell'
 
 /**
- * Sign-in.
+ * Sign-in: a mobile number, then the code that number receives.
  *
- * Two things here are requirements rather than taste.
+ * There is no password anywhere in here, and no "forgotten your password" link,
+ * because there is nothing to forget. The mobile number is the only login
+ * identity and possession of the handset is the only credential.
  *
- * **One error message for two failures (R4.7).** An unknown email address and a
- * wrong password produce the same sentence, because telling them apart turns the
- * form into an account-enumeration oracle: anyone could discover which addresses
- * are registered by watching which one of two messages comes back. GoTrue
- * already does this server-side — both arrive as `invalid_credentials` — and the
- * message map keeps it that way on the way out.
+ * Four things here are requirements or deliberate trades rather than taste.
+ *
+ * **Two steps, one page, one phone number.** `requestOtp` and `verifyOtp` must
+ * be given byte-identical `phone` strings — GoTrue looks the one-time token up
+ * by (phone, token), so a second spelling of the same number is a different
+ * lookup that finds nothing. So the E.164 string is computed ONCE, when the code
+ * is requested, and held in `sentTo` for the verify call. The verify step never
+ * re-derives it from the input, which is also why the number field is disabled
+ * rather than hidden on step two: the member can see what they are waiting on.
+ *
+ * **An unregistered number is named as such (and R4.7 is consciously traded
+ * away).** The old form gave one message for an unknown address and a wrong
+ * password, so it could not be used to discover who has an account. An OTP form
+ * has no equivalent cover: `shouldCreateUser: false` means GoTrue refuses an
+ * unknown number outright, and the only alternative to saying so is to claim a
+ * code is on its way and leave the member on a verify screen waiting for an SMS
+ * that cannot arrive. See `NUMBER_NOT_REGISTERED` in `lib/errors.js`.
+ *
+ * **Resending is rate limited in the UI, not only by the error.** GoTrue allows
+ * one SMS per number per 60 seconds and answers a sooner request with
+ * `over_sms_send_rate_limit`. A countdown that disables the button says the same
+ * thing before the member spends an attempt discovering it — and every attempt
+ * is a real message Jeevon pays for.
  *
  * **The retained path is replayed exactly once (R2.3).** `RequireAuth` puts
- * `{ from }` in the `<Navigate>` state, this page reads `location.state?.from`,
- * and on success navigates there with `replace: true`. Single-use falls out of
- * the mechanism rather than needing a flag: the state lives on the history entry
- * that the successful navigation replaces, so a second sign-in finds no `from`
- * and lands on `/dashboard`. Nothing is written to `sessionStorage`, so there is
- * no stale path to replay tomorrow.
+ * `{ from }` in the `<Navigate>` state, this page reads `location.state?.from`
+ * once on mount, and on success navigates there with `replace: true`. Single-use
+ * falls out of the mechanism rather than needing a flag: the state lives on the
+ * history entry the successful navigation replaces, so a second sign-in finds no
+ * `from` and lands on `/dashboard`. Nothing is written to `sessionStorage`, so
+ * there is no stale path to replay tomorrow.
  */
 
-const FIELD_ORDER = ['email', 'password']
+/** One field per step, which is what `focusFirstError` walks. */
+const PHONE_FIELDS = ['mobile']
+const CODE_FIELDS = ['otp']
+
+/** GoTrue's `SMS_MAX_FREQUENCY` default: one message per number per minute. */
+const RESEND_COOLDOWN_S = 60
 
 export default function LoginPage() {
   const uid = useId()
   const fieldId = (name) => `${uid}-${name}`
   const formRef = useRef(null)
+  const otpRef = useRef(null)
 
   const navigate = useNavigate()
   const location = useLocation()
-  const { phase, session, signIn } = useAuth()
+  const { phase, session, requestOtp, verifyOtp } = useAuth()
 
-  const [values, setValues] = useState({ email: '', password: '' })
+  /** `'phone'` while asking for the number, `'code'` once an SMS is out. */
+  const [step, setStep] = useState('phone')
+
+  const [values, setValues] = useState({ mobile: '', otp: '' })
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(null)
+
+  /**
+   * The exact E.164 string the code was sent to.
+   *
+   * The single source of truth for step two. Set when a send succeeds, cleared
+   * when the member goes back to change the number.
+   */
+  const [sentTo, setSentTo] = useState(null)
+
+  const [cooldown, setCooldown] = useState(0)
+  const [resending, setResending] = useState(false)
 
   /**
    * Where to go once signed in.
@@ -58,6 +98,22 @@ export default function LoginPage() {
 
   /** Why the visitor is here, if they did not arrive by choice. */
   const reason = location.state?.reason ?? null
+
+  /* ---- The resend countdown -------------------------------------------- */
+
+  useEffect(() => {
+    if (cooldown <= 0) return
+    const timer = setTimeout(() => setCooldown((seconds) => seconds - 1), 1000)
+    return () => clearTimeout(timer)
+  }, [cooldown])
+
+  /* ---- Focus the code field when it appears ---------------------------- */
+
+  // `autoFocus` cannot do this: the input is already mounted-and-unmounted by
+  // the step switch, and React only honours `autoFocus` on the first mount.
+  useEffect(() => {
+    if (step === 'code') otpRef.current?.focus()
+  }, [step])
 
   /* ---- Already signed in ----------------------------------------------- */
 
@@ -75,37 +131,93 @@ export default function LoginPage() {
   function handleChange(event) {
     const { name, value } = event.target
 
-    setValues((previous) => ({ ...previous, [name]: value }))
+    // Both fields are digits-only, and stripping as the member types is kinder
+    // than refusing afterwards: a number pasted as "+91 98765 43210" becomes the
+    // ten digits the form wants instead of an error message about punctuation.
+    const digits = value.replace(/\D/g, '')
+
+    setValues((previous) => ({ ...previous, [name]: digits }))
     setErrors((previous) => (previous[name] ? { ...previous, [name]: undefined } : previous))
     setSubmitError(null)
   }
 
-  async function handleSubmit(event) {
+  /** Step one: send a code to the number in the form. */
+  async function handleRequest(event) {
     event.preventDefault()
     setSubmitError(null)
 
-    // Only presence is checked. A shape check on the email would report "that
-    // is not an email address" for a value that is simply not registered, which
-    // is both unhelpful and the enumeration hint R4.7 is trying to avoid.
+    const mobile = normalise('mobile', values.mobile)
+
     const nextErrors = {}
-    if (!values.email.trim()) nextErrors.email = 'Please enter your email address.'
-    if (!values.password) nextErrors.password = 'Please enter your password.'
+    if (!mobile) {
+      nextErrors.mobile = 'Please enter your mobile number.'
+    } else if (!MOBILE_SHAPE.test(mobile)) {
+      nextErrors.mobile = 'Enter a 10-digit mobile number, without the +91.'
+    }
 
     setErrors(nextErrors)
     if (Object.keys(nextErrors).length > 0) {
-      focusFirstError(formRef.current, nextErrors, FIELD_ORDER)
+      focusFirstError(formRef.current, nextErrors, PHONE_FIELDS)
+      return
+    }
+
+    const phone = toE164(mobile)
+
+    setSubmitting(true)
+
+    // `shouldCreateUser: false`: signing in must never create an account. A
+    // member who fat-fingers one digit should be told the number is not
+    // registered, not handed a brand-new login with no sponsor, no Member ID and
+    // no way to tell what went wrong.
+    const { error } = await requestOtp(phone, { shouldCreateUser: false })
+
+    setSubmitting(false)
+
+    if (error) {
+      console.error('[Jeevon] Could not send a sign-in code:', error)
+      setSubmitError(error.code === 'otp_disabled' ? NUMBER_NOT_REGISTERED : messageFor(error))
+      return
+    }
+
+    setSentTo(phone)
+    setCooldown(RESEND_COOLDOWN_S)
+    setStep('code')
+  }
+
+  /** Step two: exchange the code for a session. */
+  async function handleVerify(event) {
+    event.preventDefault()
+    setSubmitError(null)
+
+    const otp = values.otp.trim()
+
+    const nextErrors = {}
+    if (!otp) {
+      nextErrors.otp = 'Please enter the code we sent you.'
+    } else if (!OTP_SHAPE.test(otp)) {
+      nextErrors.otp = `The code is ${OTP_LENGTH} digits.`
+    }
+
+    setErrors(nextErrors)
+    if (Object.keys(nextErrors).length > 0) {
+      focusFirstError(formRef.current, nextErrors, CODE_FIELDS)
       return
     }
 
     setSubmitting(true)
 
-    const { error } = await signIn(values.email, values.password)
+    const { error } = await verifyOtp(sentTo, otp)
 
     if (error) {
       console.error('[Jeevon] Sign-in failed:', error)
       setSubmitError(messageFor(error))
-      setValues((previous) => ({ ...previous, password: '' }))
+      // Clear the code, for the same reason the password used to be cleared: a
+      // failed verify is the one moment the code is most likely to be the thing
+      // that was wrong, and a stale value in the box invites a second identical
+      // submit.
+      setValues((previous) => ({ ...previous, otp: '' }))
       setSubmitting(false)
+      otpRef.current?.focus()
       return
     }
 
@@ -113,13 +225,43 @@ export default function LoginPage() {
     // specific page and R2.3 is about getting them back to it. Otherwise the
     // default is this app's home: /dashboard on the member app, /admin on the
     // admin app. The two apps are separate origins, so there is no cross-area
-    // routing to guess at here — the admin site only ever lands on /admin, the
-    // member site only ever on /dashboard.
-    const destination = from ?? HOME_PATH
-
+    // routing to guess at here.
+    //
     // `replace: true` is what consumes the retained path: it overwrites the
     // history entry the `from` state was attached to.
-    navigate(destination, { replace: true })
+    navigate(from ?? HOME_PATH, { replace: true })
+  }
+
+  /** Send another code to the same number. */
+  async function handleResend() {
+    if (cooldown > 0 || resending) return
+
+    setSubmitError(null)
+    setResending(true)
+
+    const { error } = await requestOtp(sentTo, { shouldCreateUser: false })
+
+    setResending(false)
+
+    if (error) {
+      console.error('[Jeevon] Could not resend the sign-in code:', error)
+      setSubmitError(messageFor(error))
+      return
+    }
+
+    setValues((previous) => ({ ...previous, otp: '' }))
+    setCooldown(RESEND_COOLDOWN_S)
+    otpRef.current?.focus()
+  }
+
+  /** Back to step one, so a wrong number can be corrected. */
+  function handleChangeNumber() {
+    setStep('phone')
+    setSentTo(null)
+    setCooldown(0)
+    setValues((previous) => ({ ...previous, otp: '' }))
+    setErrors({})
+    setSubmitError(null)
   }
 
   /* ---- Rendering ------------------------------------------------------- */
@@ -129,9 +271,11 @@ export default function LoginPage() {
       eyebrow={IS_ADMIN_APP ? 'Administrator sign-in' : 'Member sign-in'}
       title={IS_ADMIN_APP ? 'Admin sign in' : 'Sign in to Jeevon'}
       intro={
-        IS_ADMIN_APP
-          ? 'Sign in with your administrator account to reach the Jeevon console.'
-          : 'Use the email address and password you registered with.'
+        step === 'code'
+          ? `Enter the ${OTP_LENGTH}-digit code we sent by SMS.`
+          : IS_ADMIN_APP
+            ? 'Enter the mobile number on your administrator account and we will text you a code.'
+            : 'Enter your mobile number and we will text you a code. No password needed.'
       }
       footer={
         IS_ADMIN_APP ? null : (
@@ -151,47 +295,109 @@ export default function LoginPage() {
 
       <StatusRegion>{submitError && <ErrorPanel>{submitError}</ErrorPanel>}</StatusRegion>
 
-      <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-5">
-        <Field id={fieldId('email')} label="Email address" error={errors.email}>
-          <input
-            id={fieldId('email')}
-            name="email"
-            type="email"
-            value={values.email}
-            onChange={handleChange}
-            autoComplete="email"
-            placeholder="you@example.com"
-            required
-            autoFocus
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={describedBy(fieldId('email'), errors.email)}
-            className={`${CONTROL_CLASSES} ${borderClasses(errors.email)}`}
-          />
+      <form
+        ref={formRef}
+        onSubmit={step === 'code' ? handleVerify : handleRequest}
+        noValidate
+        className="grid gap-5"
+      >
+        <Field
+          id={fieldId('mobile')}
+          label="Mobile number"
+          error={errors.mobile}
+          hint="10 digits, without the +91."
+        >
+          <div className="flex items-stretch gap-2">
+            <span
+              // Not an input: the country code is a constant, not a choice, and a
+              // field a member can edit is a field they can get wrong.
+              aria-hidden="true"
+              className="inline-flex shrink-0 items-center rounded-2xl border border-sand bg-cream/60 px-3.5 text-base text-ink-soft"
+            >
+              +91
+            </span>
+            <input
+              id={fieldId('mobile')}
+              name="mobile"
+              type="tel"
+              inputMode="numeric"
+              maxLength={10}
+              value={values.mobile}
+              onChange={handleChange}
+              autoComplete="tel-national"
+              placeholder="98765 43210"
+              required
+              autoFocus
+              disabled={step === 'code'}
+              aria-invalid={Boolean(errors.mobile)}
+              aria-describedby={describedBy(
+                fieldId('mobile'),
+                errors.mobile,
+                '10 digits, without the +91.',
+              )}
+              className={`${CONTROL_CLASSES} ${borderClasses(errors.mobile)} disabled:cursor-not-allowed disabled:bg-cream/50 disabled:text-muted`}
+            />
+          </div>
         </Field>
 
-        <Field id={fieldId('password')} label="Password" error={errors.password}>
-          <input
-            id={fieldId('password')}
-            name="password"
-            type="password"
-            value={values.password}
-            onChange={handleChange}
-            autoComplete="current-password"
-            required
-            aria-invalid={Boolean(errors.password)}
-            aria-describedby={describedBy(fieldId('password'), errors.password)}
-            className={`${CONTROL_CLASSES} ${borderClasses(errors.password)}`}
-          />
-        </Field>
+        {step === 'code' && (
+          <>
+            <Field
+              id={fieldId('otp')}
+              label="Verification code"
+              error={errors.otp}
+              hint={`The ${OTP_LENGTH} digits we sent to +91 ${values.mobile}.`}
+            >
+              <input
+                ref={otpRef}
+                id={fieldId('otp')}
+                name="otp"
+                type="text"
+                inputMode="numeric"
+                maxLength={OTP_LENGTH}
+                value={values.otp}
+                onChange={handleChange}
+                // The one autocomplete token browsers and mobile keyboards use
+                // to offer the code straight from the SMS notification.
+                autoComplete="one-time-code"
+                placeholder="123456"
+                required
+                aria-invalid={Boolean(errors.otp)}
+                aria-describedby={describedBy(
+                  fieldId('otp'),
+                  errors.otp,
+                  `The ${OTP_LENGTH} digits we sent to +91 ${values.mobile}.`,
+                )}
+                className={`${CONTROL_CLASSES} ${borderClasses(errors.otp)} font-mono tracking-[0.3em]`}
+              />
+            </Field>
 
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <Link
-            to="/forgot-password"
-            className="text-sm font-medium text-sage-700 underline hover:text-sage-800"
-          >
-            Forgotten your password?
-          </Link>
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+              <button
+                type="button"
+                onClick={handleResend}
+                disabled={cooldown > 0 || resending}
+                className="font-medium text-sage-700 underline hover:text-sage-800 disabled:cursor-not-allowed disabled:text-muted disabled:no-underline"
+              >
+                {resending
+                  ? 'Sending…'
+                  : cooldown > 0
+                    ? `Resend code in ${cooldown}s`
+                    : 'Resend code'}
+              </button>
 
+              <button
+                type="button"
+                onClick={handleChangeNumber}
+                className="font-medium text-sage-700 underline hover:text-sage-800"
+              >
+                Change number
+              </button>
+            </div>
+          </>
+        )}
+
+        <div className="flex justify-end">
           <button
             type="submit"
             disabled={submitting}
@@ -201,10 +407,12 @@ export default function LoginPage() {
             {submitting ? (
               <>
                 <SpinnerIcon className="size-5" />
-                Signing in…
+                {step === 'code' ? 'Signing in…' : 'Sending code…'}
               </>
+            ) : step === 'code' ? (
+              'Verify and sign in'
             ) : (
-              'Sign in'
+              'Send me a code'
             )}
           </button>
         </div>

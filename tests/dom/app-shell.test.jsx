@@ -145,7 +145,9 @@ describe('the public auth routes (R2.1)', () => {
     expect(form.querySelector('[name="epin"]')).toBeNull()
     expect(screen.getByText(/Registering is free/i)).toBeInTheDocument()
 
-    // R14.1: all 23 collected values are present as named controls.
+    // R14.1: all 22 collected values are present as named controls. There is no
+    // `password` any more — the login is the mobile number plus an SMS code, and
+    // the code is collected on the second step, not here.
     for (const name of [
       'sponsor_code',
       'intended_leg',
@@ -169,10 +171,14 @@ describe('the public auth routes (R2.1)', () => {
       'nominee_name',
       'nominee_relation',
       'nominee_dob',
-      'password',
     ]) {
       expect(form.querySelector(`[name="${name}"]`), `no control named ${name}`).not.toBeNull()
     }
+
+    // No password field, and no OTP field yet: the code step does not exist
+    // until the form has been submitted.
+    expect(form.querySelector('[name="password"]')).toBeNull()
+    expect(form.querySelector('[name="otp"]')).toBeNull()
 
     // R14.3: Left and Right, with neither preselected.
     const legs = [...form.querySelectorAll('[name="intended_leg"]')]
@@ -180,13 +186,16 @@ describe('the public auth routes (R2.1)', () => {
     expect(legs.every((radio) => radio.type === 'radio')).toBe(true)
     expect(legs.some((radio) => radio.checked)).toBe(false)
 
-    // R14.2: exactly six required, every other field marked optional.
+    // R14.2: exactly these are required, every other field marked optional.
+    // `email` is no longer among them: it is an optional profile field now.
     for (const name of REQUIRED_FIELDS) {
       expect(form.querySelector(`[name="${name}"]`)).toBeRequired()
     }
+    expect(REQUIRED_FIELDS).not.toContain('email')
+    expect(form.querySelector('[name="email"]')).not.toBeRequired()
 
     // R14.7: nothing entered, so submission is refused.
-    expect(screen.getByRole('button', { name: 'Register free' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Register and send code' })).toBeDisabled()
   })
 
   it('pre-fills the Sponsor ID from ?ref= and leaves it editable (R2.5)', async () => {
@@ -206,24 +215,40 @@ describe('the public auth routes (R2.1)', () => {
     expect(screen.queryByText(/Joining under/i)).toBeNull()
   })
 
-  it('renders the sign-in form at /login', async () => {
+  it('renders the phone sign-in form at /login', async () => {
     renderAt('/login')
 
     expect(
       await screen.findByRole('heading', { name: 'Sign in to Jeevon', level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Email address' })).toHaveAttribute('name', 'email')
-    expect(document.querySelector('[name="password"]')).toHaveAttribute('type', 'password')
-    expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit')
+
+    // The mobile number is the only identity asked for on the first step, and
+    // there is no password field to ask for a second one.
+    const mobile = document.querySelector('[name="mobile"]')
+    expect(mobile).toHaveAttribute('type', 'tel')
+    expect(mobile).not.toBeDisabled()
+    expect(document.querySelector('[name="password"]')).toBeNull()
+    expect(document.querySelector('[name="email"]')).toBeNull()
+
+    // The code field belongs to the second step, which an unsubmitted form has
+    // not reached.
+    expect(document.querySelector('[name="otp"]')).toBeNull()
+
+    expect(screen.getByRole('button', { name: 'Send me a code' })).toHaveAttribute(
+      'type',
+      'submit',
+    )
   })
 
-  it('renders the reset request at /forgot-password', async () => {
+  it('no longer serves /forgot-password', async () => {
     renderAt('/forgot-password')
 
+    // Deleted along with the password. The member app's catch-all answers it,
+    // which is the absence of a route rather than a redirect to one.
     expect(
-      await screen.findByRole('heading', { name: 'Reset your password', level: 1 }),
+      await screen.findByRole('heading', { name: /can.t find that page/i, level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Email address' })).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Reset your password' })).toBeNull()
   })
 })
 

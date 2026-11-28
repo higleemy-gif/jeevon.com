@@ -101,13 +101,27 @@ create table if not exists public.members (
                          constraint members_full_name_length
                            check (length(btrim(full_name)) >= 2),
 
-  -- R3.3: digits only, 7 to 15 inclusive. `register_member` (task 3.4)
-  -- normalises the submitted value to digits before it reaches this CHECK.
+  -- R3.3: digits only, 7 to 15 inclusive. THE LOGIN IDENTITY: `register_member`
+  -- (task 3.4) derives it from `auth.users.phone` — the number GoTrue sent the
+  -- OTP to — by stripping every non-digit, so an E.164 `+919876543210` is stored
+  -- as twelve digits and lands inside this CHECK.
+  --
+  -- Uniqueness is added by 20261128000000_phone_auth.sql as the
+  -- `members_mobile_unique` index rather than declared here, because this table
+  -- predates phone authentication and the column is `create table if not
+  -- exists` — a constraint added inline would never reach an existing database.
   mobile               text not null
                          constraint members_mobile_format
                            check (mobile ~ '^[0-9]{7,15}$'),
 
-  -- R3.3: unique, and the address GoTrue authenticates against.
+  -- An OPTIONAL profile field, and nothing more: no OTP is sent to it and
+  -- nothing authenticates against it. Unique when present, which with nulls
+  -- treated as distinct means "any number of members with no email, no two
+  -- sharing one".
+  --
+  -- The NOT NULL below is dropped by 20261128000000_phone_auth.sql, for the same
+  -- `if not exists` reason as the mobile index. On a database that has had both
+  -- files applied this column is nullable.
   email                text not null
                          constraint members_email_key unique,
 
@@ -469,7 +483,9 @@ $mlm_activated_pin_fkey$;
 -- Indexes (R3.11)
 --
 -- `members.member_code`, `members.email` and `epins.pin_code` are already
--- indexed by their UNIQUE constraints, so they are not repeated here.
+-- indexed by their UNIQUE constraints, so they are not repeated here. So is
+-- `members.mobile`, by the `members_mobile_unique` index in
+-- 20261128000000_phone_auth.sql.
 -- ----------------------------------------------------------------------------
 
 -- Lookup, filter and tree-walk paths.
@@ -1828,7 +1844,7 @@ $mlm_sponsor_is_eligible$;
 
 
 -- ----------------------------------------------------------------------------
--- register_member(p_auth_user_id uuid, p_email text, p_payload jsonb)
+-- register_member(p_auth_user_id uuid, p_phone text, p_payload jsonb)
 --     -> (member_code text, sponsor_code text, intended_leg text)
 --     (R16.1–R16.7, R16.9, R4.2, R4.3, Properties 11, 16, 17)
 --
@@ -1876,13 +1892,31 @@ $mlm_sponsor_is_eligible$;
 -- can collide stay distinguishable:
 --
 --   members_member_code_key  -> recompute and retry; 5 failures become JV104
---   members_email_key        -> JV102, because that is precisely what JV102 means
+--   members_mobile_unique    -> JV102 on `mobile`: the number is already a login
+--   members_email_key        -> JV102 on `email`, which is what JV102 has always
+--                               meant — one identity, one member row
 --   anything else            -> re-raised unchanged, rather than being laundered
 --                               into a misleading JV104
 --
 -- A `member_code` collision should be unreachable while the lock is held, so
 -- JV104 reaching a log means the lock is not doing its job. That is worth being
 -- able to see.
+--
+-- THE LOGIN IDENTITY IS THE MOBILE NUMBER, and that is why `p_phone` exists.
+-- GoTrue owns the identity it authenticated, so the identity is read from the
+-- AUTH USER and never from the payload: `p_phone` is `auth.users.phone`, passed
+-- in by `on_auth_user_created`, and `v_mobile` is that value with every
+-- non-digit stripped. A payload key named `mobile` is therefore one of the keys
+-- this function ignores — it is whatever the registrant typed into the form, and
+-- the form is not the authority on which number received the OTP.
+--
+-- THE EMAIL IS AN OPTIONAL PROFILE FIELD, and that is why it moved the other
+-- way. It is read from the PAYLOAD with `nullif(btrim(...), '')`, so a
+-- registrant who leaves the field blank gets a NULL rather than an empty string,
+-- and the JV102 email pre-check is skipped entirely for them. It is not a login
+-- and no OTP is ever sent to it. `members_email_key` still refuses a second
+-- member the same address, because Postgres treats nulls as distinct in a unique
+-- index: any number of members may have no email, no two may share one.
 --
 -- NORMALISATION (R16.6). Trim every text field; lower-case the email; strip every
 -- non-digit from the mobile; upper-case PAN and IFSC. `nullif(btrim(x), '')` is
@@ -1899,9 +1933,18 @@ $mlm_sponsor_is_eligible$;
 -- `status`. Not setting it keeps `register_member` structurally incapable of
 -- changing a status, which is the stronger form of R16.10.
 -- ----------------------------------------------------------------------------
+-- The second parameter was `p_email` before the move to phone authentication,
+-- and `create or replace` cannot rename an input parameter — Postgres refuses
+-- with "cannot change name of input parameter". So the old overload is dropped
+-- first. The signature TYPES are unchanged, `(uuid, text, jsonb)`, so the
+-- `revoke execute` in block A3 still names this function correctly and no
+-- orphaned overload is left behind. `if exists` keeps the file re-appliable on a
+-- database that has never seen the old version.
+drop function if exists public.register_member(uuid, text, jsonb);
+
 create or replace function public.register_member(
     p_auth_user_id uuid,
-    p_email        text,
+    p_phone        text,
     p_payload      jsonb)
   returns table (member_code text, sponsor_code text, intended_leg text)
   language plpgsql
@@ -1913,6 +1956,7 @@ declare
   v_sponsor_id     uuid;
   v_sponsor_ok     boolean;
   v_leg            text;
+  v_mobile         text;
   v_email          text;
   v_code           text;
   v_max            text;
@@ -1962,12 +2006,35 @@ begin
             hint    = 'Please choose Left or Right.';
   end if;
 
-  -- ── 3. the email (R16.3, JV102) ──────────────────────────────────────────
+  -- ── 3a. the mobile number: the login identity (R16.3, JV102) ─────────────
   -- From the AUTH USER, never from the payload: GoTrue owns the login identity,
-  -- and a payload key named `email` is one of the keys this function ignores.
-  v_email := lower(btrim(p_email));
+  -- and a payload key named `mobile` is one of the keys this function ignores.
+  -- `p_phone` arrives as E.164 (`+919876543210`), and `members_mobile_format`
+  -- wants digits only, so every non-digit comes out — which is the same
+  -- transformation the old payload path applied, one source earlier.
+  v_mobile := regexp_replace(coalesce(p_phone, ''), '[^0-9]', '', 'g');
 
-  if exists (select 1 from public.members m where m.email = v_email) then
+  -- A pre-check, so a second registration on the same number gets JV102 and its
+  -- own sentence rather than a bare 23505 from `members_mobile_unique`. The
+  -- index is still the mechanism: under READ COMMITTED two concurrent inserts
+  -- both pass this SELECT, and the handler below catches the loser.
+  if exists (select 1 from public.members m where m.mobile = v_mobile) then
+    raise exception 'mobile % is already held by a member row', v_mobile
+      using errcode = 'JV102',
+            column  = 'mobile',
+            hint    = 'That mobile number is already registered.';
+  end if;
+
+  -- ── 3b. the email: optional, and not an identity (R16.3, JV102) ──────────
+  -- From the PAYLOAD, because email is now an ordinary profile field the
+  -- registration form collects and nothing authenticates against. `nullif` is
+  -- what makes it optional: a blank field becomes NULL, and a NULL skips the
+  -- duplicate check entirely because `members_email_key` does not constrain
+  -- nulls and there is nothing to collide with.
+  v_email := lower(nullif(btrim(p_payload ->> 'email'), ''));
+
+  if v_email is not null
+     and exists (select 1 from public.members m where m.email = v_email) then
     raise exception 'email % is already held by a member row', v_email
       using errcode = 'JV102',
             column  = 'email',
@@ -1995,7 +2062,7 @@ begin
           v_code,
           p_auth_user_id,
           nullif(btrim(p_payload ->> 'full_name'), ''),
-          regexp_replace(coalesce(p_payload ->> 'mobile', ''), '[^0-9]', '', 'g'),
+          v_mobile,
           v_email,
           v_sponsor_id,
           v_leg,
@@ -2025,7 +2092,16 @@ begin
       when unique_violation then
         get stacked diagnostics v_constraint = constraint_name;
 
-        if v_constraint = 'members_email_key' then
+        if v_constraint = 'members_mobile_unique' then
+          -- The losing side of two concurrent registrations on one number. The
+          -- pre-check in 3a cannot see the other transaction's uncommitted row,
+          -- so this arm is the only place that failure becomes JV102 instead of
+          -- a bare 23505.
+          raise exception 'mobile % is already held by a member row', v_mobile
+            using errcode = 'JV102',
+                  column  = 'mobile',
+                  hint    = 'That mobile number is already registered.';
+        elsif v_constraint = 'members_email_key' then
           raise exception 'email % is already held by a member row', v_email
             using errcode = 'JV102',
                   column  = 'email',
@@ -2077,9 +2153,13 @@ begin
     return new;
   end if;
 
+  -- `new.phone`, not `new.email`: the mobile number is the login identity and
+  -- the only identity GoTrue authenticated. On a phone sign-up `new.email` is
+  -- null, so passing it would hand `register_member` nothing to derive a mobile
+  -- from and the insert would die on `members_mobile_format`.
   perform public.register_member(
             new.id,
-            new.email,
+            new.phone,
             coalesce(new.raw_user_meta_data, '{}'::jsonb));
 
   return new;

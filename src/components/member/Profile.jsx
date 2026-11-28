@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useMutation } from '../../hooks/useQuery'
 import { updateMyProfile } from '../../lib/api'
 import { toDateInputValue } from '../../lib/dates'
-import { PAN_SHAPE } from '../../lib/validate'
+import { EMAIL_SHAPE, PAN_SHAPE } from '../../lib/validate'
 import Field, { describedBy } from '../form/Field'
 import { CONTROL_CLASSES, SELECT_CHEVRON_STYLE, SELECT_CLASSES, borderClasses } from '../form/controls'
 import StatusRegion, { ErrorPanel, SuccessPanel } from '../form/StatusRegion'
@@ -22,17 +22,46 @@ import { useMember } from './DashboardLayout'
  * showing them as greyed fields invites the question "why can't I change my
  * name" that the answer to is "you registered with it".
  *
- * Only PAN is validated client-side, because it is the one optional field with a
- * strict server CHECK (`members_pan_format`) that a member can get wrong by a
- * character and would otherwise only discover on submit.
+ * PAN and email are validated client-side, because they are the two optional
+ * fields a member can get wrong by one character and would otherwise only find
+ * out about on submit — PAN against `members_pan_format`, email against
+ * `members_email_key` and the shape rule the browser owns alone.
  */
 
-/** The fields a member may edit, grouped as on the registration form. */
+/**
+ * The fields a member may edit, grouped as on the registration form.
+ *
+ * TWO ENTRIES ARE WORTH EXPLAINING, and they are mirror images.
+ *
+ * `email` IS here. It is an optional profile field: nothing authenticates
+ * against it and no message is sent to it. It used to be frozen by
+ * `members_immutable_columns` and absent from the column GRANT, which together
+ * meant a member who registered without one could never add it —
+ * 20261128010000_identity_fixes.sql removed both obstacles, and this field is
+ * the point of having done so.
+ *
+ * `mobile` is NOT here. It is the login identity: `auth.users.phone` receives
+ * the sign-in code and `members.mobile` is derived from it, so a member who
+ * edited it would change what their row claims their login is without changing
+ * the login, and would discover the difference the next time they tried to get
+ * in. The same migration froze it with JV117 and revoked the column privilege,
+ * so this is no longer only a UI promise — the form declines to offer what the
+ * database would refuse. It is shown in the read-only identity block instead.
+ */
 const SECTIONS = [
   {
     title: 'Contact',
+    blurb:
+      'You sign in with your mobile number, which is shown above and cannot be changed here. An email address is optional — we never send a sign-in code to it.',
     fields: [
-      { name: 'mobile', label: 'Mobile number', type: 'tel', autoComplete: 'tel' },
+      {
+        name: 'email',
+        label: 'Email address',
+        type: 'email',
+        autoComplete: 'email',
+        placeholder: 'you@example.com',
+        span: true,
+      },
       { name: 'address', label: 'Address', type: 'textarea', span: true, autoComplete: 'street-address' },
       { name: 'city', label: 'City', autoComplete: 'address-level2' },
       { name: 'state', label: 'State', autoComplete: 'address-level1' },
@@ -106,11 +135,29 @@ export default function Profile() {
     if (!dirty) setValues(toFormValues(member))
   }, [member, dirty])
 
-  const panError = useMemo(() => {
+  /**
+   * Field-scoped errors, by field name.
+   *
+   * Both rules are "optional, but shaped when supplied", which is the same shape
+   * `validateRegistration` uses for them — deliberately, so the registration
+   * form and this one refuse the same values. An empty field is valid in both:
+   * clearing an address or a PAN is a legitimate edit that stores NULL.
+   */
+  const fieldErrors = useMemo(() => {
+    const errors = {}
+
     const pan = String(values.pan ?? '').trim().toUpperCase()
-    if (pan && !PAN_SHAPE.test(pan)) return 'A PAN looks like ABCDE1234F.'
-    return undefined
-  }, [values.pan])
+    if (pan && !PAN_SHAPE.test(pan)) errors.pan = 'A PAN looks like ABCDE1234F.'
+
+    const email = String(values.email ?? '').trim().toLowerCase()
+    if (email && !EMAIL_SHAPE.test(email)) {
+      errors.email = 'Enter an email address like name@example.com, or leave it blank.'
+    }
+
+    return errors
+  }, [values.pan, values.email])
+
+  const hasFieldErrors = Object.keys(fieldErrors).length > 0
 
   const write = useCallback((id, patch) => updateMyProfile(id, patch), [])
   const { run, pending, error, success, reset } = useMutation(write)
@@ -124,7 +171,7 @@ export default function Profile() {
 
   async function handleSubmit(event) {
     event.preventDefault()
-    if (panError) return
+    if (hasFieldErrors) return
 
     // Trim strings and send null for the ones a member cleared, so an emptied
     // field becomes a real null in the column rather than an empty string that
@@ -137,6 +184,11 @@ export default function Profile() {
     }
     if (patch.pan) patch.pan = String(patch.pan).toUpperCase()
     if (patch.bank_ifsc) patch.bank_ifsc = String(patch.bank_ifsc).toUpperCase()
+    // Lower-cased for the same reason `register_member` lower-cases it: the
+    // UNIQUE index is case-SENSITIVE, so storing `A@b.com` here and `a@b.com`
+    // at registration would be two addresses as far as the database is
+    // concerned, and only one of them would match a search.
+    if (patch.email) patch.email = String(patch.email).toLowerCase()
 
     const outcome = await run(member.id, patch)
     if (outcome.ok) {
@@ -147,7 +199,10 @@ export default function Profile() {
 
   return (
     <>
-      <PageHeader title="Profile" intro="Keep your details current. Your login and Member ID never change." />
+      <PageHeader
+        title="Profile"
+        intro="Keep your details current. Your Member ID and the mobile number you sign in with never change."
+      />
 
       <div className="grid gap-6">
         {/* ---- Identity, read-only ----------------------------------- */}
@@ -161,7 +216,9 @@ export default function Profile() {
               <StatusPill value={status} />
             </DataRow>
             <DataRow label="Full name">{member?.full_name}</DataRow>
-            <DataRow label="Email (your login)">{member?.email}</DataRow>
+            <DataRow label="Mobile (your login)">
+              <span className="font-mono">{member?.mobile}</span>
+            </DataRow>
           </DataList>
         </Panel>
 
@@ -185,7 +242,7 @@ export default function Profile() {
                 <div className="mt-5 grid gap-5 sm:grid-cols-2">
                   {section.fields.map((field) => {
                     const id = `${uid}-${field.name}`
-                    const error = field.name === 'pan' ? panError : undefined
+                    const error = fieldErrors[field.name]
                     const shared = {
                       id,
                       name: field.name,
@@ -244,7 +301,7 @@ export default function Profile() {
             ))}
 
             <div className="mt-8 flex items-center gap-4 border-t border-sand/60 pt-6">
-              <Button type="submit" disabled={Boolean(panError) || !dirty} pending={pending} size="lg">
+              <Button type="submit" disabled={hasFieldErrors || !dirty} pending={pending} size="lg">
                 {pending ? 'Saving…' : 'Save changes'}
               </Button>
               {dirty && !pending && <span className="text-sm text-muted">You have unsaved changes.</span>}

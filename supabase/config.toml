@@ -1,0 +1,161 @@
+# ============================================================================
+# Jeevon — Supabase CLI project configuration
+#
+# This file configures the LOCAL stack that `supabase start` brings up. It is
+# the committed, reviewable statement of how auth is meant to be configured, and
+# it is what a developer gets by running the stack locally.
+#
+# IT IS NOT THE ONLY PLACE THE SETTINGS LIVE, and pretending otherwise is how a
+# working local setup ships a broken production one. Jeevon runs against a
+# SELF-HOSTED Supabase (see VITE_SUPABASE_URL), where GoTrue is configured by
+# environment variables in the stack's own docker-compose, not by this file. The
+# equivalent variables are listed under [auth.sms] below so the two can be kept
+# in step. On Supabase Cloud the same settings live under Authentication →
+# Providers in the dashboard.
+#
+# No secret is written here. Every credential is an `env(...)` reference, which
+# the CLI resolves from a `.env` at the ROOT of the project (the one beside
+# `package.json`, which `.gitignore` already excludes) or from the shell
+# environment. See `.env.example` for the names and
+# https://supabase.com/docs/guides/local-development/managing-config
+#
+# Restart the stack after editing: `supabase stop` then `supabase start`.
+# ============================================================================
+
+project_id = "jeevon"
+
+[api]
+enabled = true
+port = 54321
+schemas = ["public", "storage", "graphql_public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+port = 54322
+shadow_port = 54320
+major_version = 15
+
+[studio]
+enabled = true
+port = 54323
+
+[storage]
+enabled = true
+file_size_limit = "50MiB"
+
+# The private KYC bucket is created by the Phase 1 migration (block A4) together
+# with its storage.objects policies, so it is deliberately not declared here —
+# one definition, in SQL, where the policies that guard it also live.
+
+[auth]
+enabled = true
+site_url = "http://localhost:5173"
+additional_redirect_urls = ["http://localhost:5173"]
+jwt_expiry = 3600
+enable_refresh_token_rotation = true
+refresh_token_reuse_interval = 10
+enable_signup = true
+enable_anonymous_sign_ins = false
+
+# ----------------------------------------------------------------------------
+# Email — DISABLED.
+#
+# The mobile number is the only login identity. `members.email` is an optional
+# profile field the registration form collects: nothing authenticates against
+# it, no OTP and no magic link is ever sent to it, and no password reset exists
+# to send.
+#
+# `enable_signup = false` is the switch that makes that true rather than merely
+# intended. With it off, GoTrue refuses `signUp`, `signInWithPassword` and
+# `signInWithOtp` for an email address, so the email provider cannot become a
+# second way in by accident — a leftover call site in the frontend fails loudly
+# instead of quietly creating an account the `members` table knows nothing about.
+#
+# `enable_confirmations = false` is then moot, and is stated only so a reader
+# does not go looking for a confirmation mail that is never sent.
+#
+# Self-hosted equivalent:  GOTRUE_EXTERNAL_EMAIL_ENABLED=false
+#                          GOTRUE_MAILER_AUTOCONFIRM=true
+# ----------------------------------------------------------------------------
+[auth.email]
+enable_signup = false
+enable_confirmations = false
+double_confirm_changes = false
+
+# ----------------------------------------------------------------------------
+# SMS — the login.
+#
+# `enable_signup = true` lets a phone number that has never been seen create an
+# auth user. That is registration: `RegisterPage` calls `signInWithOtp` with
+# `shouldCreateUser: true`, and the `on_auth_user_created` trigger turns the new
+# `auth.users` row into a `members` row inside GoTrue's own transaction.
+# `LoginPage` passes `shouldCreateUser: false`, so signing in cannot create an
+# account as a side effect of a typo in a phone number.
+#
+# `enable_confirmations = true` is what makes the OTP mandatory rather than
+# decorative: the phone is not confirmed and the session is not issued until
+# `verifyOtp` succeeds, so possession of the number is proved before anyone is in.
+#
+# Self-hosted equivalents:  GOTRUE_EXTERNAL_PHONE_ENABLED=true
+#                           GOTRUE_SMS_AUTOCONFIRM=false
+#                           GOTRUE_SMS_OTP_EXP=600        (seconds)
+#                           GOTRUE_SMS_MAX_FREQUENCY=60s
+#                           GOTRUE_RATE_LIMIT_SMS_SENT=30 (per hour)
+#
+# DEVELOPING WITHOUT SPENDING SMS: uncomment `test_otp` to pin a fixed code to a
+# number. GoTrue then skips Twilio for that number only and accepts nothing but
+# the mapped code. Keep it commented in anything that is committed and deployed.
+#
+#   test_otp = { 919876543210 = "123456" }
+#
+# Self-hosted equivalent:   GOTRUE_SMS_TEST_OTP=919876543210:123456
+# ----------------------------------------------------------------------------
+[auth.sms]
+enable_signup = true
+enable_confirmations = true
+
+# ----------------------------------------------------------------------------
+# Twilio.
+#
+# `account_sid` and `message_service_sid` are identifiers rather than secrets,
+# but they are still read from the environment so that a developer's Twilio
+# project, a staging one and production differ by environment and not by an
+# edited-and-accidentally-committed line.
+#
+# `auth_token` IS a secret and is never written here in any form. The
+# `env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)` reference is also the CLI's own
+# default for this key, so the name is not ours to choose.
+#
+# Self-hosted equivalents:  GOTRUE_SMS_PROVIDER=twilio
+#                           GOTRUE_SMS_TWILIO_ACCOUNT_SID
+#                           GOTRUE_SMS_TWILIO_AUTH_TOKEN
+#                           GOTRUE_SMS_TWILIO_MESSAGE_SERVICE_SID
+# ----------------------------------------------------------------------------
+[auth.sms.twilio]
+enabled = true
+account_sid = "env(TWILIO_ACCOUNT_SID)"
+message_service_sid = "env(TWILIO_MESSAGE_SERVICE_SID)"
+auth_token = "env(SUPABASE_AUTH_SMS_TWILIO_AUTH_TOKEN)"
+
+# ----------------------------------------------------------------------------
+# Rate limits.
+#
+# `sms_sent` is per hour and is the one that costs money when it is wrong. The
+# default is kept; it is stated explicitly because an OTP login makes SMS the
+# only way in, and a reader needs to see the ceiling without going to the docs.
+# ----------------------------------------------------------------------------
+[auth.rate_limit]
+sms_sent = 30
+sign_in_sign_ups = 30
+token_verifications = 30
+
+[auth.mfa.totp]
+enroll_enabled = false
+verify_enabled = false
+
+[edge_runtime]
+enabled = false
+
+[analytics]
+enabled = false

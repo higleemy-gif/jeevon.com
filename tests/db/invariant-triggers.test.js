@@ -16,7 +16,7 @@
  * family: a rejection has to say WHICH column it refused.
  *
  *   JV110 sponsor_id   JV111 placement_parent_id   JV112 leg      JV113 status
- *   JV114 activated_pin  JV115 member_code   JV116 auth_user_id   JV117 email
+ *   JV114 activated_pin  JV115 member_code   JV116 auth_user_id   JV117 mobile
  *   JV123 placement cycle          JV124 missing or wrong consumed E-PIN
  *
  * ISOLATION. Every test runs inside `withRollback()`, so nothing is committed —
@@ -69,6 +69,22 @@ function nextPinCode() {
   return String(Math.floor(Math.random() * 9_000_000_000) + 1_000_000_000)
 }
 
+/**
+ * A mobile number unique to one member code.
+ *
+ * Every fixture row used to share `9876543210`, which was fine while the column
+ * was merely formatted. `members_mobile_unique` (20261128000000_phone_auth.sql)
+ * made the mobile the login identity and therefore unique, so a shared number
+ * now fails the second insert.
+ *
+ * Derived from the member code rather than randomised, so a number in a failure
+ * message identifies the row it belongs to. Seven digits, which is the floor
+ * `members_mobile_format` allows.
+ */
+function mobileFor(code) {
+  return `9${code.slice(3)}`
+}
+
 /** An `auth.users` row — the thing `members.auth_user_id` must point at. */
 async function createAuthUser(client) {
   const { rows } = await client.query(
@@ -89,10 +105,17 @@ async function createMember(client, { sponsorId = null } = {}) {
   const code = nextMemberCode()
   const { rows } = await client.query(
     `insert into public.members (member_code, auth_user_id, full_name, mobile, email, sponsor_id)
-     values ($1, $2, $3, '9876543210', $4, $5)
+     values ($1, $2, $3, $4, $5, $6)
      returning id, member_code, auth_user_id, email, sponsor_id, status,
                placement_parent_id, leg, activated_pin`,
-    [code, await createAuthUser(client), `Member ${code}`, `${code.toLowerCase()}@invariant.test`, sponsorId],
+    [
+      code,
+      await createAuthUser(client),
+      `Member ${code}`,
+      mobileFor(code),
+      `${code.toLowerCase()}@invariant.test`,
+      sponsorId,
+    ],
   )
   return rows[0]
 }
@@ -114,9 +137,16 @@ async function createNode(client, parentId = null) {
   const { rows } = await client.query(
     `insert into public.members (member_code, auth_user_id, full_name, mobile, email,
             status, placement_parent_id)
-     values ($1, $2, $3, '9876543210', $4, 'blocked', $5)
+     values ($1, $2, $3, $4, $5, 'blocked', $6)
      returning id, member_code`,
-    [code, await createAuthUser(client), `Node ${code}`, `${code.toLowerCase()}@invariant.test`, parentId],
+    [
+      code,
+      await createAuthUser(client),
+      `Node ${code}`,
+      mobileFor(code),
+      `${code.toLowerCase()}@invariant.test`,
+      parentId,
+    ],
   )
   return rows[0]
 }
@@ -427,7 +457,7 @@ describe('task 3.2 members invariant triggers', () => {
   // The always-frozen columns
   // ───────────────────────────────────────────────────────────────────────────
   describe('members_immutable_columns: the always-frozen columns', () => {
-    it('gives sponsor_id, member_code, auth_user_id and email one distinct code each', async () => {
+    it('gives sponsor_id, member_code, auth_user_id and mobile one distinct code each', async () => {
       await withRollback(async (client) => {
         const other = await createMember(client)
         const member = await createMember(client)
@@ -453,10 +483,14 @@ describe('task 3.2 members invariant triggers', () => {
             value: await createAuthUser(client),
           },
           {
-            column: 'email',
+            // JV117 named `email` until 20261128010000_identity_fixes.sql. The
+            // mobile number became the login identity and took both the freeze
+            // and the code; the email became an editable profile field, which
+            // the next test asserts positively.
+            column: 'mobile',
             code: 'JV117',
-            sql: `update public.members set email = $1 where id = $2`,
-            value: `moved.${RUN}@invariant.test`,
+            sql: `update public.members set mobile = $1 where id = $2`,
+            value: '911111100000',
           },
         ]
 
@@ -506,7 +540,7 @@ describe('task 3.2 members invariant triggers', () => {
           `update public.members
               set city = 'Chennai',
                   sponsor_id = sponsor_id, member_code = member_code,
-                  auth_user_id = auth_user_id, email = email, status = status,
+                  auth_user_id = auth_user_id, mobile = mobile, status = status,
                   placement_parent_id = placement_parent_id, leg = leg,
                   activated_pin = activated_pin
             where id = $1`,
@@ -514,6 +548,80 @@ describe('task 3.2 members invariant triggers', () => {
         )
 
         expect((await readMember(client, member.id)).city).toBe('Chennai')
+      })
+    })
+
+    // ─────────────────────────────────────────────────────────────────────────
+    // email, the column that came OUT of the frozen set
+    // (20261128010000_identity_fixes.sql, fix 1)
+    //
+    // The negative assertions above are only half the story: "mobile is frozen"
+    // and "email is not" are two separate claims, and the second one is the one
+    // a member depends on. Email is an optional profile field now — a registrant
+    // may leave it blank — so if it were still frozen, nobody who registered
+    // without one could ever add one.
+    // ─────────────────────────────────────────────────────────────────────────
+    it('lets email be set from null, changed, and cleared again', async () => {
+      await withRollback(async (client) => {
+        const member = await createMember(client)
+
+        // Start from the state a phone registration with no email produces.
+        await client.query(`update public.members set email = null where id = $1`, [member.id])
+        expect((await readMember(client, member.id)).email).toBeNull()
+
+        const added = `added.${RUN}@invariant.test`
+        await client.query(`update public.members set email = $1 where id = $2`, [
+          added,
+          member.id,
+        ])
+        expect((await readMember(client, member.id)).email).toBe(added)
+
+        const corrected = `corrected.${RUN}@invariant.test`
+        await client.query(`update public.members set email = $1 where id = $2`, [
+          corrected,
+          member.id,
+        ])
+        expect((await readMember(client, member.id)).email).toBe(corrected)
+
+        await client.query(`update public.members set email = null where id = $1`, [member.id])
+        expect((await readMember(client, member.id)).email).toBeNull()
+      })
+    })
+
+    it('still refuses an email another member already holds', async () => {
+      await withRollback(async (client) => {
+        const other = await createMember(client)
+        const member = await createMember(client)
+        const taken = (await readMember(client, other.id)).email
+
+        // Editable is not the same as unconstrained: `members_email_key` is
+        // what stops "I may change my address" becoming "I may take yours".
+        const refused = await attempt(client, () =>
+          client.query(`update public.members set email = $1 where id = $2`, [taken, member.id]),
+        )
+
+        expect(refused.ok).toBe(false)
+        expect(refused.error.code).toBe('23505')
+        expect(refused.error.constraint).toBe('members_email_key')
+      })
+    })
+
+    it('allows any number of members to hold no email at all', async () => {
+      await withRollback(async (client) => {
+        const a = await createMember(client)
+        const b = await createMember(client)
+
+        // Nulls are distinct in a unique index, which is the whole reason an
+        // optional-but-unique column works.
+        await client.query(`update public.members set email = null where id = any($1)`, [
+          [a.id, b.id],
+        ])
+
+        const { rows } = await client.query(
+          `select count(*)::int as n from public.members where id = any($1) and email is null`,
+          [[a.id, b.id]],
+        )
+        expect(rows[0].n).toBe(2)
       })
     })
   })
@@ -657,11 +765,12 @@ describe('task 3.2 members invariant triggers', () => {
           client.query(
             `insert into public.members (member_code, auth_user_id, full_name, mobile, email,
                     status, placement_parent_id, leg, activated_at)
-             values ($1, $2, $3, '9876543210', $4, 'active', $5, 'left', now())`,
+             values ($1, $2, $3, $4, $5, 'active', $6, 'left', now())`,
             [
               insertCode,
               await createAuthUser(client),
               `Member ${insertCode}`,
+              mobileFor(insertCode),
               `${insertCode.toLowerCase()}@invariant.test`,
               parent.id,
             ],
@@ -855,12 +964,13 @@ describe('task 3.2 members invariant triggers', () => {
           client.query(
             `insert into public.members (id, member_code, auth_user_id, full_name, mobile,
                     email, status, placement_parent_id)
-             values ($1, $2, $3, $4, '9876543210', $5, 'blocked', $1)`,
+             values ($1, $2, $3, $4, $5, $6, 'blocked', $1)`,
             [
               generated[0].id,
               code,
               await createAuthUser(client),
               `Member ${code}`,
+              mobileFor(code),
               `${code.toLowerCase()}@invariant.test`,
             ],
           ),
@@ -1081,7 +1191,9 @@ async function buildChain(client, depth) {
 
         insert into public.members (member_code, auth_user_id, full_name, mobile, email,
                 status, placement_parent_id)
-          values (v_code, v_uid, 'Chain ' || i, '9876543210',
+          -- '9' || the six digits of the member code: unique per row, which
+          -- members_mobile_unique now requires. Same rule as mobileFor().
+          values (v_code, v_uid, 'Chain ' || i, '9' || substr(v_code, 4),
                   lower(v_code) || '@invariant.test', 'blocked', v_parent)
           returning id into v_id;
 
