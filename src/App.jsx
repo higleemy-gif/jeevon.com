@@ -3,6 +3,7 @@ import Header from './components/Header'
 import Hero from './components/Hero'
 import Products from './components/Products'
 import Benefits from './components/Benefits'
+import Team from './components/Team'
 import OrderForm from './components/OrderForm'
 import Footer from './components/Footer'
 import { useProducts } from './hooks/useProducts'
@@ -54,6 +55,8 @@ export default function App() {
         />
 
         <Benefits />
+
+        <Team />
 
         <OrderForm
           products={products}
