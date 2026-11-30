@@ -78,12 +78,6 @@ export default function Header() {
             </a>
           ))}
           <Link
-            to="/register"
-            className="rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700 hover:shadow-lift"
-          >
-            Join Now
-          </Link>
-          <Link
             to="/login"
             className="text-sm font-medium text-ink-soft transition-colors hover:text-ink"
           >
@@ -122,16 +116,9 @@ export default function Header() {
             </a>
           ))}
           <Link
-            to="/register"
-            onClick={() => setMenuOpen(false)}
-            className="mt-2 rounded-full bg-sage-600 px-5 py-3 text-center text-base font-semibold text-ivory transition-colors hover:bg-sage-700"
-          >
-            Join Now
-          </Link>
-          <Link
             to="/login"
             onClick={() => setMenuOpen(false)}
-            className="rounded-full border border-sand px-5 py-3 text-center text-base font-semibold text-ink transition-colors hover:bg-cream"
+            className="mt-2 rounded-full border border-sand px-5 py-3 text-center text-base font-semibold text-ink transition-colors hover:bg-cream"
           >
             Sign in
           </Link>
