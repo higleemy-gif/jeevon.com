@@ -20,6 +20,13 @@ const TEAM = [
     height: 1503,
   },
   {
+    name: 'Lingaraj Sikha',
+    role: 'Management Head',
+    photo: '/team/lingaraj-sikha.jpg',
+    width: 1254,
+    height: 1117,
+  },
+  {
     name: 'Naik Takri',
     role: 'Advisor',
     photo: '/team/naik-takri.jpg',
@@ -58,9 +65,10 @@ export default function Team() {
           </Reveal>
         </div>
 
-        {/* Portraits — two across from the `sm` breakpoint up, held narrow so the
-            cards never stretch wide enough to distort the faces. */}
-        <ul className="mx-auto mt-12 grid max-w-2xl gap-6 sm:mt-14 sm:grid-cols-2 sm:gap-8">
+        {/* Portraits — one up, two from `sm`, all three in a row from `lg`.
+            Capped at max-w-4xl so the cards never stretch wide enough to turn
+            the square crops into billboards. */}
+        <ul className="mx-auto mt-12 grid max-w-4xl gap-6 sm:mt-14 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3">
           {TEAM.map(({ name, role, photo, width, height }, index) => (
             <Reveal
               as="li"
