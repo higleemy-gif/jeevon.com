@@ -1,7 +1,6 @@
 import Reveal from './Reveal'
-import { Link } from 'react-router'
 import HeroVisual from './HeroVisual'
-import { ArrowRightIcon, ShieldCheckIcon, DropletIcon } from './icons'
+import { ShieldCheckIcon, DropletIcon } from './icons'
 
 const TRUST_POINTS = [
   { icon: ShieldCheckIcon, label: '100% genuine' },
@@ -41,13 +40,6 @@ export default function Hero() {
           </Reveal>
 
           <Reveal delay={240} className="mt-9 flex flex-wrap items-center gap-3">
-            <Link
-              to="/register"
-              className="group inline-flex items-center gap-2 rounded-full bg-sage-600 px-7 py-3.5 text-base font-semibold text-ivory shadow-soft transition-all duration-300 hover:-translate-y-0.5 hover:bg-sage-700 hover:shadow-lift"
-            >
-              Join Now
-              <ArrowRightIcon className="size-5 transition-transform duration-300 group-hover:translate-x-1" />
-            </Link>
             <a
               href="#products"
               className="inline-flex items-center gap-2 rounded-full border border-sand bg-ivory px-7 py-3.5 text-base font-semibold text-ink transition-all duration-300 hover:-translate-y-0.5 hover:border-sage-300 hover:bg-cream"
