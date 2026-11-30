@@ -14,7 +14,7 @@ const CATEGORY_STYLES = {
  * @param {object} props
  * @param {{id: string, name: string, description?: string, category: string, price?: number|null, image_url?: string|null}} props.product
  * @param {number} props.index       Position in the grid (varies placeholder art + stagger).
- * @param {boolean} props.isSelected Whether this product is the one in the order form.
+ * @param {boolean} props.isSelected Whether this is the currently highlighted card.
  * @param {(product: object) => void} props.onSelect
  */
 export default function ProductCard({ product, index, isSelected, onSelect }) {
@@ -69,7 +69,7 @@ export default function ProductCard({ product, index, isSelected, onSelect }) {
           <button
             type="button"
             onClick={() => onSelect(product)}
-            aria-label={`Order ${product.name} — select it in the order form`}
+            aria-label={`Order ${product.name}`}
             className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-sage-600 px-5 py-2.5 text-sm font-semibold text-ivory transition-all duration-300 hover:bg-sage-700 hover:shadow-soft"
           >
             {isSelected ? 'Selected' : 'Order'}

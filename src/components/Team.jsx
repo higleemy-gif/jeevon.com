@@ -31,9 +31,8 @@ const TEAM = [
 /**
  * "The people behind Jeevon" — portraits and names of the team.
  *
- * Sits on a soft sage band because the sections either side of it are ivory
- * (Benefits) and cream (OrderForm); a third tone keeps the page from reading as
- * one flat block.
+ * Sits on a soft sage band so it reads as its own block against the ivory
+ * "why us" section above it and the dark footer below.
  */
 export default function Team() {
   return (
