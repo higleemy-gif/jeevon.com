@@ -41,8 +41,8 @@ export default function Products({ products, loading, selectedProductName, onSel
             Everything in one calm routine
           </Reveal>
           <Reveal as="p" delay={120} className="mt-4 text-lg leading-relaxed text-ink-soft">
-            Six essentials across skincare and healthcare. Pick one to pre-fill the order form —
-            we will confirm every detail with you before dispatch.
+            Six essentials across skincare and healthcare, chosen to work together in one simple
+            routine.
           </Reveal>
         </div>
 

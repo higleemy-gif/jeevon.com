@@ -13,10 +13,8 @@ import './index.css'
  * `signOut` has to be able to send a blocked member to `/login` from anywhere,
  * and that hook only works inside a router. So the router is outermost.
  *
- * `App.jsx` itself is untouched and is simply the element for `/`. Everything
- * inside it — the skip link, the header, the product grid, the order form, the
- * WhatsApp hand-off, the smooth scroll and the focus move onto `#order-heading`
- * — is the same code running the same way.
+ * `App.jsx` is simply the element for `/`: the skip link, the header, the
+ * product grid, the "why us" and team sections, and the footer.
  *
  * No `basename`: the app is served from the domain root.
  */

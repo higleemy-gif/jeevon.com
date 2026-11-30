@@ -17,7 +17,7 @@ const SOCIAL_ICONS = {
 const SHOP_LINKS = [
   { label: 'All products', href: '#products' },
   { label: 'Why us', href: '#about' },
-  { label: 'Place an order', href: '#order' },
+  { label: 'Our team', href: '#team' },
 ]
 
 export default function Footer() {
