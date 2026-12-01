@@ -55,6 +55,21 @@ const IDENTITY_TAKEN =
 /** `JV101` and `JV300` are the same mistake seen from two layers. */
 const CHOOSE_A_LEG = 'Please choose Left or Right.'
 
+/**
+ * `JV103` — the Placement ID names somebody who is not the sponsor and not
+ * inside the sponsor's downline, or who is not in the tree at all, or who does
+ * not exist.
+ *
+ * ONE MESSAGE FOR ALL FOUR, matching what `validate_placement` discloses: it
+ * returns zero rows for every one of them, so the form cannot tell them apart
+ * and must not pretend to. Saying "that member is not in your sponsor's team"
+ * when the real answer is "no such Member ID" is a small inaccuracy; saying "no
+ * such Member ID" when the real answer is "they exist but are in a different
+ * team" would be an enumeration oracle for the whole company directory.
+ */
+const PLACEMENT_NOT_IN_TEAM =
+  'This Placement ID is not in your sponsor’s team. Leave it blank to join directly under your sponsor.'
+
 const SUPPORT_HINT = 'Please contact Jeevon support.'
 
 /**
@@ -78,13 +93,19 @@ export const MESSAGES = Object.freeze({
   JV100: 'That Sponsor ID is not a valid active sponsor.',
   JV101: CHOOSE_A_LEG,
   JV102: IDENTITY_TAKEN,
+  JV103: PLACEMENT_NOT_IN_TEAM,
   JV104: 'We could not issue a Member ID just now. Please try again.',
+  JV105: 'That PAN is already registered to a Jeevon member. One Jeevon ID per PAN.',
 
   /* ---- JV11x — one code per non-editable `members` column --------------- */
   // JV110 sponsor_id          JV114 activated_pin
   // JV111 placement_parent_id JV115 member_code
   // JV112 leg                 JV116 auth_user_id
   // JV113 status              JV117 mobile
+  //
+  // JV118 intended_placement_id, added by
+  //       20261201000000_registration_placement.sql. Frozen once activated, like
+  //       JV111 and JV112 — by then the preference has been resolved into a slot.
   //
   // JV117 named `email` until 20261128010000_identity_fixes.sql, which swapped
   // the two: the mobile number became the login identity and was frozen, and
@@ -99,6 +120,7 @@ export const MESSAGES = Object.freeze({
   JV115: 'That field cannot be changed from your account.',
   JV116: 'That field cannot be changed from your account.',
   JV117: 'That field cannot be changed from your account.',
+  JV118: 'That field cannot be changed from your account.',
 
   /* ---- JV12x — the remaining invariant triggers ------------------------- */
   JV120: "An E-PIN's code and batch cannot be changed.",
@@ -279,6 +301,53 @@ export function isAuthorisationError(error) {
 /** `true` when repeating the identical request can succeed. */
 export function isRetryable(error) {
   return RETRYABLE_CODES.includes(codeOf(error))
+}
+
+/**
+ * Which REGISTRATION FORM FIELD a server error belongs under.
+ *
+ * The values are `validate.js` field names — the keys the form's state, its
+ * `name` attributes and `focusFirstError` all use — and NOT the `members` column
+ * names the database raises `column` with. The two differ exactly where the form
+ * collects a Member ID and the table stores a uuid:
+ *
+ *   database column         form field
+ *   sponsor_id              sponsor_code
+ *   intended_placement_id   placement_code
+ *
+ * KEYED ON THE CODE AND NOT ON `error.column`, which is the whole reason this
+ * table exists. Postgres attaches `column` to every field-scoped raise, but
+ * PostgREST does not forward it and GoTrue does not either — so by the time an
+ * error reaches the browser the five-character SQLSTATE is the only part of it
+ * that still identifies the field. See this module's header.
+ *
+ * `JV102` IS DELIBERATELY ABSENT. It is raised for a duplicate mobile AND for a
+ * duplicate email, distinguished only by the `column` that does not survive the
+ * trip, so there is no honest single field to put it under. `IDENTITY_TAKEN`
+ * names both instead, and the form shows it at the top rather than against a
+ * field it might be guessing wrong.
+ *
+ * @param {unknown} error
+ * @returns {string|null} A `validate.js` field name, or null when the error is
+ *                        not field-scoped (or is scoped ambiguously).
+ */
+export const FIELD_FOR_CODE = Object.freeze({
+  JV100: 'sponsor_code',
+  JV101: 'intended_leg',
+  JV103: 'placement_code',
+  JV105: 'pan',
+
+  // JV3xx are raised by `resolve_placement` at ACTIVATION, not at registration,
+  // so they reach a logged-in member on the dashboard rather than this form.
+  // Mapped anyway: the fields exist on the activation panel too, and an
+  // unmapped code there would render at the top with no field highlighted.
+  JV300: 'intended_leg',
+  JV301: 'sponsor_code',
+})
+
+export function fieldFor(error) {
+  const code = codeOf(error)
+  return Object.hasOwn(FIELD_FOR_CODE, code) ? FIELD_FOR_CODE[code] : null
 }
 
 /**

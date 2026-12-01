@@ -211,7 +211,16 @@ function NodeDetail({ node, memberCode }) {
   }
 
   if (node.kind === 'vacant') {
-    const link = buildReferralLink(memberCode)
+    // A link aimed at THIS slot, not just at the sharer. The vacant node already
+    // knows its parent and its side, which is exactly the pair `?place=`/`&side=`
+    // carry — so whoever opens it arrives with the Placement ID and Position
+    // pre-filled and lands here, rather than wherever the sharer's own spillover
+    // would have put them. Still only a suggestion: both fields stay editable
+    // and `validate_placement` re-checks the slot when they register.
+    const link = buildReferralLink(memberCode, {
+      placement: node.parentCode,
+      side: node.leg,
+    })
 
     return (
       <Panel className="h-fit lg:sticky lg:top-28">
@@ -224,16 +233,19 @@ function NodeDetail({ node, memberCode }) {
         {link && (
           <div className="mt-5">
             <p className="text-xs font-semibold tracking-[0.12em] text-muted uppercase">
-              Your referral link
+              Link for this slot
             </p>
             <input
               type="text"
               readOnly
               value={link}
-              aria-label="Your referral link"
+              aria-label="Referral link for this slot"
               onFocus={(event) => event.target.select()}
               className="mt-2 w-full rounded-xl border border-sand bg-cream/60 px-3 py-2 font-mono text-xs text-ink focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sage-600"
             />
+            <p className="mt-2 text-xs leading-relaxed text-muted">
+              Pre-fills {node.parentCode} and {node.leg} on the registration form.
+            </p>
           </div>
         )}
       </Panel>

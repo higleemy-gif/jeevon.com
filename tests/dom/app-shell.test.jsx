@@ -21,7 +21,7 @@ import { BrowserRouter } from 'react-router'
 import AuthProvider from '../../src/components/AuthProvider'
 import AppRoutes from '../../src/routes'
 import { FALLBACK_PRODUCTS } from '../../src/data/products'
-import { REQUIRED_FIELDS } from '../../src/lib/validate'
+import { REGISTRATION_FIELDS, REQUIRED_FIELDS } from '../../src/lib/validate'
 
 /** Mount the shell at `path`, exactly as `main.jsx` composes it. */
 function renderAt(path) {
@@ -52,13 +52,18 @@ describe('"/" (R2.2)', () => {
   it('renders the marketing page, not a loading fallback', async () => {
     renderAt('/')
 
-    // The hero, the product grid and the order form: the three things a
-    // marketing visitor came for.
+    // The hero, the product grid and the team section: what a marketing
+    // visitor came for.
+    //
+    // The order form USED to be the third assertion here. It was taken off the
+    // home page deliberately, so `#order` no longer exists and the page's last
+    // section before the footer is `#team`.
     expect(screen.getByRole('banner')).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(FALLBACK_PRODUCTS.length)
     })
-    expect(document.querySelector('#order form')).not.toBeNull()
+    expect(document.querySelector('#team')).not.toBeNull()
+    expect(document.querySelector('#order')).toBeNull()
 
     // `/` is not lazy, so the shared <Suspense> boundary must never have been
     // reached. A visitor sees the page, never a spinner.
@@ -69,18 +74,30 @@ describe('"/" (R2.2)', () => {
   it('keeps the four in-page anchor targets resolvable', () => {
     const { container } = renderAt('/')
 
-    for (const id of ['products', 'about', 'order', 'contact']) {
+    // `order` was replaced by `team` when the order form came off the page. The
+    // footer's "Place an order" link went with it, so nothing points at `#order`
+    // any more — which is the thing worth asserting, because a nav link to a
+    // missing id is a click that silently does nothing.
+    for (const id of ['products', 'about', 'team', 'contact']) {
       expect(container.querySelector(`#${id}`)).not.toBeNull()
     }
+
+    const hrefs = [...container.querySelectorAll('a[href^="#"]')].map((a) =>
+      a.getAttribute('href'),
+    )
+    expect(hrefs).not.toContain('#order')
   })
 
   it('leaves the section navigation as plain hash anchors, not <Link>s', () => {
     renderAt('/')
 
     const links = [...document.querySelectorAll('header nav[aria-label="Main"] a')]
-    // Ten links across the two navs: three section anchors plus Join Now and
-    // Sign in, each appearing in both the desktop and mobile navs.
-    expect(links).toHaveLength(10)
+    // Eight links across the two navs: three section anchors plus Sign in, each
+    // appearing in both the desktop and mobile navs.
+    //
+    // It was ten until the Join Now buttons were removed from both navs. Sign in
+    // is now the only route link in the header.
+    expect(links).toHaveLength(8)
 
     const hashAnchors = links.filter((link) => link.getAttribute('href')?.startsWith('#'))
     const routeLinks = links.filter((link) => link.getAttribute('href')?.startsWith('/'))
@@ -94,10 +111,11 @@ describe('"/" (R2.2)', () => {
       expect(link.getAttribute('href')).toMatch(/^#(products|about|contact)$/)
     }
 
-    // Join Now (/register) and Sign in (/login), on the other hand, are real
-    // navigations and are expected to be route links.
+    // Sign in is a real navigation and is expected to be a route link. /register
+    // is still reachable — from the login page, and from a referral link — just
+    // not from the header.
     expect(new Set(routeLinks.map((link) => link.getAttribute('href')))).toEqual(
-      new Set(['/register', '/login']),
+      new Set(['/login']),
     )
   })
 
@@ -112,14 +130,14 @@ describe('"/" (R2.2)', () => {
     // Identity, not just presence: if the router had re-matched and remounted,
     // this would be a different node.
     const mainBefore = document.querySelector('main')
-    const orderFormBefore = document.querySelector('#order form')
+    const teamBefore = document.querySelector('#team')
 
     await user.click(screen.getByRole('link', { name: 'Products' }))
 
     expect(window.location.pathname).toBe('/')
     expect(window.location.hash).toBe('#products')
     expect(document.querySelector('main')).toBe(mainBefore)
-    expect(document.querySelector('#order form')).toBe(orderFormBefore)
+    expect(document.querySelector('#team')).toBe(teamBefore)
 
     // Still the landing page, not a re-render into something else.
     expect(screen.getAllByRole('article')).toHaveLength(FALLBACK_PRODUCTS.length)
@@ -145,40 +163,28 @@ describe('the public auth routes (R2.1)', () => {
     expect(form.querySelector('[name="epin"]')).toBeNull()
     expect(screen.getByText(/Registering is free/i)).toBeInTheDocument()
 
-    // R14.1: all 22 collected values are present as named controls. There is no
-    // `password` any more — the login is the mobile number plus an SMS code, and
-    // the code is collected on the second step, not here.
-    for (const name of [
-      'sponsor_code',
-      'intended_leg',
-      'full_name',
-      'father_name',
-      'mother_name',
-      'gender',
-      'dob',
-      'marital_status',
-      'mobile',
-      'email',
-      'address',
-      'city',
-      'state',
-      'pincode',
-      'pan',
-      'occupation',
-      'bank_name',
-      'bank_account',
-      'bank_ifsc',
-      'nominee_name',
-      'nominee_relation',
-      'nominee_dob',
-    ]) {
+    // R14.1: every collected value is present as a named control, and the list
+    // IS the form's contract — `REGISTRATION_FIELDS` drives `focusFirstError`,
+    // so a field missing from the DOM is a field focus can never reach.
+    for (const name of REGISTRATION_FIELDS) {
       expect(form.querySelector(`[name="${name}"]`), `no control named ${name}`).not.toBeNull()
     }
 
-    // No password field, and no OTP field yet: the code step does not exist
-    // until the form has been submitted.
-    expect(form.querySelector('[name="password"]')).toBeNull()
+    // The four fields that were REMOVED from the form. The columns still exist
+    // and are still nullable — only the form stopped asking — so the assertion
+    // is about this page and not about the schema.
+    for (const name of ['password', 'mother_name', 'marital_status', 'occupation']) {
+      expect(form.querySelector(`[name="${name}"]`), `${name} should be gone`).toBeNull()
+    }
+
+    // No OTP field yet: the code step does not exist until the form has been
+    // submitted.
     expect(form.querySelector('[name="otp"]')).toBeNull()
+
+    // The Placement ID is present and optional — that is the whole point of it.
+    const placement = form.querySelector('[name="placement_code"]')
+    expect(placement).not.toBeRequired()
+    expect(REQUIRED_FIELDS).not.toContain('placement_code')
 
     // R14.3: Left and Right, with neither preselected.
     const legs = [...form.querySelectorAll('[name="intended_leg"]')]
@@ -189,13 +195,20 @@ describe('the public auth routes (R2.1)', () => {
     // R14.2: exactly these are required, every other field marked optional.
     // `email` is no longer among them: it is an optional profile field now.
     for (const name of REQUIRED_FIELDS) {
-      expect(form.querySelector(`[name="${name}"]`)).toBeRequired()
+      expect(form.querySelector(`[name="${name}"]`), `${name} is not required`).toBeRequired()
     }
     expect(REQUIRED_FIELDS).not.toContain('email')
     expect(form.querySelector('[name="email"]')).not.toBeRequired()
 
+    // Both declarations are required checkboxes, and neither starts ticked.
+    for (const name of ['accept_terms', 'accept_single_id']) {
+      const box = form.querySelector(`[name="${name}"]`)
+      expect(box.type).toBe('checkbox')
+      expect(box.checked).toBe(false)
+    }
+
     // R14.7: nothing entered, so submission is refused.
-    expect(screen.getByRole('button', { name: 'Register and send code' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Send OTP' })).toBeDisabled()
   })
 
   it('pre-fills the Sponsor ID from ?ref= and leaves it editable (R2.5)', async () => {
@@ -212,7 +225,37 @@ describe('the public auth routes (R2.1)', () => {
 
     const sponsor = await screen.findByRole('textbox', { name: 'Sponsor ID' })
     expect(sponsor).toHaveValue('')
-    expect(screen.queryByText(/Joining under/i)).toBeNull()
+    expect(screen.queryByText(/^Sponsor:/)).toBeNull()
+  })
+
+  it('pre-fills all three of ?ref=, &place= and &side= (placement links)', async () => {
+    renderAt('/register?ref=JEE100002&place=JEE100457&side=right')
+
+    const sponsor = await screen.findByRole('textbox', { name: 'Sponsor ID' })
+    expect(sponsor).toHaveValue('JEE100002')
+
+    // Editable, like the sponsor: a link is a suggestion, and the confinement
+    // rule is re-checked server-side by `register_member` regardless.
+    const placement = screen.getByRole('textbox', { name: /Placement ID/ })
+    expect(placement).toHaveValue('JEE100457')
+    expect(placement).not.toBeDisabled()
+    expect(placement).not.toHaveAttribute('readonly')
+
+    const right = document.querySelector('[name="intended_leg"][value="right"]')
+    expect(right.checked).toBe(true)
+  })
+
+  it('drops &place= when the link carries no &side= (placement links)', async () => {
+    // Both or neither: a Placement ID with no Position would pre-fill one field
+    // and leave a required one blank, which reads as a half-broken form.
+    renderAt('/register?ref=JEE100002&place=JEE100457')
+
+    await screen.findByRole('textbox', { name: 'Sponsor ID' })
+
+    expect(screen.getByRole('textbox', { name: /Placement ID/ })).toHaveValue('')
+    expect(
+      [...document.querySelectorAll('[name="intended_leg"]')].some((radio) => radio.checked),
+    ).toBe(false)
   })
 
   it('renders the phone sign-in form at /login', async () => {

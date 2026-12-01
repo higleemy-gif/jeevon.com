@@ -42,6 +42,32 @@ export const WHATSAPP_NUMBER =
 export const isWhatsAppConfigured =
   WHATSAPP_NUMBER.length >= 8 && WHATSAPP_NUMBER !== WHATSAPP_PLACEHOLDER
 
+/* -------------------------------------------------------------------------- */
+/* The documents a registrant has to agree to                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * The three documents the registration form's first declaration names.
+ *
+ * ⚠️ THE HREFS BELOW ARE PLACEHOLDERS AND WILL 404 UNTIL THE FILES EXIST.
+ * Drop the PDFs into `public/legal/` with exactly these names and they start
+ * working — Vite copies `public/` into `dist/` verbatim, so no build step or
+ * code change is needed. Until then the checkbox is still enforceable (the
+ * registrant ticks it) but the links do not lead anywhere, which is a
+ * compliance problem rather than a cosmetic one: a member cannot agree to a
+ * document they cannot read.
+ *
+ * The version string a registrant accepted is recorded on their member row as
+ * `terms_version`. It lives in `lib/validate.js` as `TERMS_VERSION`, because
+ * that is the module the payload is built in, and it must be bumped whenever
+ * any of these three documents changes.
+ */
+export const LEGAL_DOCUMENTS = Object.freeze([
+  { label: 'Distributor Agreement', href: '/legal/distributor-agreement.pdf' },
+  { label: 'Terms & Conditions', href: '/legal/terms-and-conditions.pdf' },
+  { label: 'Business Plan', href: '/legal/business-plan.pdf' },
+])
+
 export const CONTACT = {
   phone: '+91 00000 00000',
   phoneHref: 'tel:+910000000000',

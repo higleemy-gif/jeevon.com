@@ -20,29 +20,42 @@
  *   members_bank_ifsc_format   bank_ifsc is null or bank_ifsc ~ '^[A-Z]{4}0[A-Z0-9]{6}$'
  *   members_dob_adult          dob is null or dob <= current_date - interval '18 years'
  *   members_gender_values      gender is null or gender in ('male','female','other')
- *   members_marital_status_... marital_status is null or in ('single','married','other')
  *   members_intended_leg_...   intended_leg is null or intended_leg in ('left','right')
- *   members_member_code_format member_code ~ '^JEE[0-9]{6}$'   (the sponsor's shape)
+ *   members_member_code_format member_code ~ '^JEE[0-9]{6}$'   (sponsor + placement)
+ *   members_pan_unique         one Jeevon ID per PAN           (20261201, JV105)
  *
- * Two rules do not mirror a constraint and are the browser's alone.
+ * WHERE THE FORM IS STRICTER THAN THE DATABASE, and why each one is deliberate.
  *
- * THE MOBILE RULE IS STRICTER THAN THE DATABASE'S, deliberately. The column
- * CHECK is `^[0-9]{7,15}$` — wide enough for any country — but the form takes
- * an Indian national number and prefixes `+91` before handing it to GoTrue, so
- * the only input that can produce a number Twilio will deliver to is exactly
- * ten digits. Accepting seven here would send an OTP into the void and report
- * success. The stored value is the twelve digits of the E.164 number
- * (`919876543210`), which the column CHECK is happy with.
+ * REQUIRED-NESS. Almost every column above is nullable, because `members` has to
+ * hold rows that predate the current form. The form requires twelve of them
+ * anyway: a distributor agreement needs a name, an address and a PAN, and
+ * collecting them later never happens. The database stays permissive so old rows
+ * remain legal; the form is where the business rule lives.
  *
- * THE EMAIL RULE IS A SHAPE CHECK ON AN OPTIONAL FIELD. Email is no longer a
- * login — the mobile number is the only identity, and nothing is ever sent to
- * the address — so a blank email is valid. A present one still has to look like
- * an address, because the one thing worse than no email is a misspelt one
- * stored as though it were reachable.
+ * THE MOBILE RULE. The column CHECK is `^[0-9]{7,15}$` — wide enough for any
+ * country — but the form takes an Indian national number and prefixes `+91`
+ * before handing it to GoTrue, so the only input that can produce a number
+ * Twilio will deliver to is exactly ten digits. Accepting seven here would send
+ * an OTP into the void and report success. The stored value is the twelve digits
+ * of the E.164 number (`919876543210`), which the column CHECK is happy with.
  *
- * Pure module: no I/O, no React, no Supabase. The sponsor's *existence* is a
- * server question answered by `rpc('validate_sponsor')`; this file only checks
- * that the Member ID is shaped like one.
+ * THREE RULES HAVE NO CONSTRAINT BEHIND THEM AT ALL and are the browser's alone:
+ * the email shape (optional, but a present one must look like an address), the
+ * `bank_account_confirm` match (a typo check on a number that is not verifiable
+ * any other way, and which is never sent to the server), and the two
+ * declarations (evidence the server records but does not gate on).
+ *
+ * WHAT IS NOT HERE ANY MORE. There is no `password`, because there is no
+ * password: the login is a mobile number and a six-digit SMS code. There is no
+ * `mother_name`, `marital_status` or `occupation` either — they were collected
+ * and never read. THE COLUMNS STILL EXIST AND ARE STILL NULLABLE; only the form
+ * stopped asking, so every stored answer is intact and `register_member` still
+ * accepts all three if an older client sends them.
+ *
+ * Pure module: no I/O, no React, no Supabase. The existence of a sponsor or a
+ * placement is a server question answered by `rpc('validate_sponsor')` and
+ * `rpc('validate_placement')`; this file only checks that a Member ID is shaped
+ * like one.
  */
 
 /* -------------------------------------------------------------------------- */
@@ -64,15 +77,15 @@ export const PAN_SHAPE = /^[A-Z]{5}[0-9]{4}[A-Z]$/
 export const PINCODE_SHAPE = /^[0-9]{6}$/
 export const IFSC_SHAPE = /^[A-Z]{4}0[A-Z0-9]{6}$/
 
+/** A bank account number: 9–18 digits, which covers every Indian bank. */
+export const BANK_ACCOUNT_SHAPE = /^[0-9]{9,18}$/
+
 /**
  * R14.10: a single `@`, a non-empty local part, and a dotted domain part.
  *
  * Deliberately not an RFC 5322 parser. The purpose of the rule is to catch a
- * typo before a confirmation email is sent into the void; the authoritative
- * check is whether the address can receive mail, which no regex can answer.
- * Spelt out rather than compressed into one expression so each clause is
- * readable: no `@` in either part, at least one dot in the domain, and no dot
- * at either end of the domain or doubled inside it.
+ * typo before anything is sent to the address; the authoritative check is
+ * whether it can receive mail, which no regex can answer.
  */
 export const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
 
@@ -86,9 +99,7 @@ export const EMAIL_SHAPE = /^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$/
  * Jeevon is an Indian business and the form asks for an Indian mobile number,
  * so the country code is a constant rather than a field: one less thing to get
  * wrong on a phone keyboard, and one less way to send an OTP to the wrong
- * country. Named rather than inlined at the four call sites that build an E.164
- * number, because the day this needs a second country is the day it must be
- * changed in exactly one place.
+ * country.
  */
 export const PHONE_COUNTRY_CODE = '+91'
 
@@ -107,11 +118,6 @@ export const OTP_SHAPE = /^[0-9]{6}$/
  * differently from the registration that created it looks, to GoTrue, like a
  * different person.
  *
- * Non-digits are stripped first, so a number pasted as `+91 98765 43210` or
- * `098765-43210` normalises to the same ten digits the form validated. A number
- * that already carries the country code, or a leading trunk `0`, has it removed
- * rather than doubled.
- *
  * @param {string} mobile
  * @returns {string} E.164, e.g. `+919876543210`.
  */
@@ -125,65 +131,220 @@ export function toE164(mobile) {
   return `${PHONE_COUNTRY_CODE}${digits}`
 }
 
+/**
+ * Mask a ten-digit number for the "code sent to" line on the verify screen.
+ *
+ * `+91 98XXXXX210`. Shows enough for the applicant to recognise their own
+ * number and catch a mistyped one, without printing it in full on a screen
+ * somebody may be looking over their shoulder at.
+ *
+ * @param {string} mobile
+ * @returns {string}
+ */
+export function maskMobile(mobile) {
+  const digits = String(mobile ?? '').replace(/\D/g, '').slice(-10)
+  if (digits.length < 10) return `${PHONE_COUNTRY_CODE} ${digits}`
+
+  return `${PHONE_COUNTRY_CODE} ${digits.slice(0, 2)}XXXXX${digits.slice(7)}`
+}
+
+/* -------------------------------------------------------------------------- */
+/* The enumerations                                                           */
+/* -------------------------------------------------------------------------- */
+
 export const MINIMUM_AGE_YEARS = 18
 
 export const GENDERS = Object.freeze(['male', 'female', 'other'])
-export const MARITAL_STATUSES = Object.freeze(['single', 'married', 'other'])
 export const LEGS = Object.freeze(['left', 'right'])
+
+/**
+ * `marital_status` still has its column and its CHECK, and the form no longer
+ * asks. Kept exported because `members_marital_status_values` is still live and
+ * an admin screen that ever edits the field needs the same three values.
+ */
+export const MARITAL_STATUSES = Object.freeze(['single', 'married', 'other'])
+
+/**
+ * The 28 states and 8 union territories, as the Government of India lists them.
+ *
+ * A dropdown rather than a free-text box because `state` is what a payout
+ * address and any future GST handling are keyed on, and "Odisha" / "Orissa" /
+ * "ODISHA" / "odisa" are four rows that need reconciling by hand later. Stored
+ * verbatim as the label — there is no code column on `members` and inventing one
+ * here would mean a lookup table the database does not have.
+ */
+export const INDIAN_STATES = Object.freeze([
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
+  'Bihar',
+  'Chhattisgarh',
+  'Goa',
+  'Gujarat',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
+  'Karnataka',
+  'Kerala',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
+  'Telangana',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
+])
+
+/** Nominee relationships, same reasoning as the state list. */
+export const NOMINEE_RELATIONS = Object.freeze([
+  'Spouse',
+  'Son',
+  'Daughter',
+  'Father',
+  'Mother',
+  'Brother',
+  'Sister',
+  'Other',
+])
+
+/**
+ * The version of the Distributor Agreement the form currently shows.
+ *
+ * Sent with the payload and stored on the member row, so a dispute about what
+ * somebody agreed to has an answer. BUMP THIS WHENEVER THE AGREEMENT CHANGES —
+ * a stored version that does not match the document a member actually saw is
+ * worse than no version at all, because it looks like evidence.
+ */
+export const TERMS_VERSION = '2026-12-01'
+
+/* -------------------------------------------------------------------------- */
+/* The field table                                                            */
+/* -------------------------------------------------------------------------- */
 
 /**
  * Every field the registration form collects, in the DOM order it declares them.
  *
- * `focusFirstError` walks this list to decide where focus lands, so the order is
- * behaviour rather than documentation. Also used to build the empty form state.
+ * `focusFirstError` walks this list to decide where focus lands, so THE ORDER IS
+ * BEHAVIOUR rather than documentation: a field in the wrong position here sends
+ * focus to the wrong control on a failed submit. It is also what builds the empty
+ * form state.
  *
- * There is no `password` in it any more, and no `otp` either. The password is
- * gone from the product. The OTP is not a registration field: it is collected on
- * a second screen that only exists after the first one has been submitted and an
- * SMS has been sent, so it has its own field order and its own validation.
+ * There is no `password` and no `otp`. The password is gone from the product. The
+ * OTP is not a registration field: it is collected on a second screen that only
+ * exists after this one has been submitted and an SMS has been sent, so it has
+ * its own validation.
  */
 export const REGISTRATION_FIELDS = Object.freeze([
+  // 1. Your sponsor & placement
   'sponsor_code',
+  'placement_code',
   'intended_leg',
+  // 2. About you
   'full_name',
   'father_name',
-  'mother_name',
-  'gender',
   'dob',
-  'marital_status',
+  'gender',
+  // 3. Contact
   'mobile',
   'email',
   'address',
   'city',
   'state',
   'pincode',
+  // 4. Tax
   'pan',
-  'occupation',
-  'bank_name',
-  'bank_account',
-  'bank_ifsc',
+  // 5. Nominee
   'nominee_name',
   'nominee_relation',
   'nominee_dob',
+  // 6. Bank details
+  'bank_account_holder',
+  'bank_name',
+  'bank_account',
+  'bank_account_confirm',
+  'bank_ifsc',
+  // 7. Declarations
+  'accept_terms',
+  'accept_single_id',
 ])
 
 /**
- * R14.2: exactly these four are required; every other field is optional.
+ * The two checkboxes, which hold a boolean rather than a string.
  *
- * `email` left this list when it stopped being the login. `mobile` is on it
- * twice over — once because the member has to be reachable, and once because it
- * IS the login, so a registration without one cannot produce an account at all.
+ * `normalise` maps them to `'true'` or `''` so that every other mechanism in
+ * this file — the required-field test, the payload builder, `EMPTY_REGISTRATION`
+ * — keeps treating "empty string means absent" as the only rule it needs to
+ * know. The alternative was a second code path for two fields.
+ */
+export const CHECKBOX_FIELDS = Object.freeze(['accept_terms', 'accept_single_id'])
+
+/**
+ * R14.2: the fields a registration cannot be submitted without.
+ *
+ * TWELVE, PLUS THE TWO DECLARATIONS. `placement_code` is NOT on the list and
+ * that is the point of the feature: leaving it blank means "put me directly
+ * under my sponsor", which is what most registrants want and what every
+ * registration did before the field existed.
+ *
+ * `email` is not on it either — it stopped being the login, nothing is sent to
+ * it, and a distributor without one is a normal distributor. The bank section is
+ * entirely optional, because it is not needed until the first payout.
  */
 export const REQUIRED_FIELDS = Object.freeze([
   'sponsor_code',
   'intended_leg',
   'full_name',
+  'father_name',
+  'dob',
+  'gender',
   'mobile',
+  'address',
+  'city',
+  'state',
+  'pincode',
+  'pan',
+  'accept_terms',
+  'accept_single_id',
+])
+
+/**
+ * Fields that never reach the server.
+ *
+ * `bank_account_confirm` is a typo check, not a fact: sending it would store the
+ * account number twice with nothing keeping the copies in step. The two
+ * declaration checkboxes are replaced in the payload by
+ * `declarations_accepted` + `terms_version`, which is what `register_member`
+ * reads — a boolean and a version string are evidence; two checkbox states are
+ * UI.
+ */
+export const CLIENT_ONLY_FIELDS = Object.freeze([
+  'bank_account_confirm',
+  'accept_terms',
+  'accept_single_id',
 ])
 
 /** A blank form, with every field present so no input is ever uncontrolled. */
 export const EMPTY_REGISTRATION = Object.freeze(
-  Object.fromEntries(REGISTRATION_FIELDS.map((field) => [field, ''])),
+  Object.fromEntries(
+    REGISTRATION_FIELDS.map((field) => [field, CHECKBOX_FIELDS.includes(field) ? false : '']),
+  ),
 )
 
 /* -------------------------------------------------------------------------- */
@@ -194,28 +355,36 @@ export const EMPTY_REGISTRATION = Object.freeze(
  * Apply the same normalisation `register_member` applies, so the browser
  * validates the value the database will actually store.
  *
- * `register_member` upper-cases the sponsor code, PAN and IFSC, lower-cases the
- * leg, gender, marital status and email, strips every non-digit from the mobile,
- * and trims everything else. Validating the raw input instead would reject
- * `jee100002` and ` ABCDE1234F `, both of which the database accepts.
+ * `register_member` upper-cases the sponsor code, the placement code, the PAN
+ * and the IFSC, lower-cases the leg, gender and email, strips every non-digit
+ * from the mobile, and trims everything else. Validating the raw input instead
+ * would reject `jee100002` and ` ABCDE1234F `, both of which the database
+ * accepts.
  *
  * @param {string} field
  * @param {unknown} value
- * @returns {string}
+ * @returns {string} Always a string — `'true'` / `''` for a checkbox.
  */
 export function normalise(field, value) {
+  if (CHECKBOX_FIELDS.includes(field)) {
+    return value === true || value === 'true' ? 'true' : ''
+  }
+
   const text = value == null ? '' : String(value)
 
   switch (field) {
     case 'mobile':
+    case 'pincode':
+    case 'bank_account':
+    case 'bank_account_confirm':
       return text.replace(/\D/g, '')
     case 'sponsor_code':
+    case 'placement_code':
     case 'pan':
     case 'bank_ifsc':
       return text.trim().toUpperCase()
     case 'intended_leg':
     case 'gender':
-    case 'marital_status':
     case 'email':
       return text.trim().toLowerCase()
     default:
@@ -257,8 +426,7 @@ export function latestAdultDob(today = new Date()) {
  * `true` when `text` is a real `YYYY-MM-DD` date.
  *
  * `new Date('2026-02-30')` does not throw — it rolls over to 2 March — so the
- * parse is checked by reading the parts back out. A date input gives us this
- * format; a keyboard user typing into an unsupported browser might not.
+ * parse is checked by reading the parts back out.
  */
 function isCalendarDate(text) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text)
@@ -281,16 +449,16 @@ function isCalendarDate(text) {
 /**
  * Validate the whole registration form at once.
  *
- * @param {Record<string, string>} values Raw field values, straight from state.
- * @param {{ today?: Date }} [options]    Injected clock, so the 18-year rule is
- *                                        testable without faking global time.
- * @returns {Record<string, string>}      field -> message; empty when valid.
+ * @param {Record<string, unknown>} values Raw field values, straight from state.
+ * @param {{ today?: Date }} [options]     Injected clock, so the 18-year rule is
+ *                                         testable without faking global time.
+ * @returns {Record<string, string>}       field -> message; empty when valid.
  */
 export function validateRegistration(values = {}, { today = new Date() } = {}) {
   const errors = {}
   const value = (field) => normalise(field, values[field])
 
-  /* ---- Required, and shaped ------------------------------------------- */
+  /* ---- 1. Sponsor and placement --------------------------------------- */
 
   const sponsorCode = value('sponsor_code')
   if (!sponsorCode) {
@@ -299,26 +467,56 @@ export function validateRegistration(values = {}, { today = new Date() } = {}) {
     errors.sponsor_code = 'A Member ID looks like JEE100001 — JEE followed by six digits.'
   }
 
+  // OPTIONAL, but shaped when given. Whether it is actually inside the sponsor's
+  // downline is a server question — `validate_placement` — because it is a
+  // question about the tree and not about the string.
+  //
+  // Naming the sponsor as the placement is legal and `placement_is_eligible`
+  // accepts it, so there is no rule against it here either.
+  const placementCode = value('placement_code')
+  if (placementCode && !MEMBER_CODE_SHAPE.test(placementCode)) {
+    errors.placement_code = 'A Member ID looks like JEE100001 — JEE followed by six digits.'
+  }
+
   const leg = value('intended_leg')
-  if (!leg) {
-    errors.intended_leg = 'Please choose Left or Right.'
-  } else if (!LEGS.includes(leg)) {
+  if (!leg || !LEGS.includes(leg)) {
     errors.intended_leg = 'Please choose Left or Right.'
   }
 
+  /* ---- 2. About you ---------------------------------------------------- */
+
   const fullName = value('full_name')
   if (!fullName) {
-    errors.full_name = 'Please enter your full name.'
+    errors.full_name = 'Please enter your full name, exactly as it appears on your PAN.'
   } else if (fullName.length < 2) {
     errors.full_name = 'That name looks too short.'
   }
 
+  if (!value('father_name')) {
+    errors.father_name = 'Please enter your father’s or spouse’s name.'
+  }
+
+  const dob = value('dob')
+  if (!dob) {
+    errors.dob = 'Please enter your date of birth.'
+  } else if (!isCalendarDate(dob)) {
+    errors.dob = 'Enter a date as YYYY-MM-DD.'
+  } else if (dob > latestAdultDob(today)) {
+    errors.dob = `You must be at least ${MINIMUM_AGE_YEARS} years old to register.`
+  }
+
+  const gender = value('gender')
+  if (!gender) {
+    errors.gender = 'Please choose an option.'
+  } else if (!GENDERS.includes(gender)) {
+    errors.gender = 'Please choose one of the listed options.'
+  }
+
+  /* ---- 3. Contact ------------------------------------------------------ */
+
   // THE LOGIN. Validated on the digits alone, so `+91 98765 43210` and
   // `09876543210` both pass: `normalise` strips the punctuation and `toE164`
-  // strips a country code or trunk prefix before GoTrue sees it. Ten digits,
-  // because that is the only length `+91` can be prefixed to and still address
-  // a real handset — a seven-digit number would be accepted by the column CHECK
-  // and then silently fail to receive an SMS.
+  // strips a country code or trunk prefix before GoTrue sees it.
   const mobile = value('mobile')
   if (!mobile) {
     errors.mobile = 'Please enter your mobile number — it is how you will sign in.'
@@ -326,59 +524,93 @@ export function validateRegistration(values = {}, { today = new Date() } = {}) {
     errors.mobile = 'Enter a 10-digit Indian mobile number, without the +91.'
   }
 
-  /* ---- Optional, but shaped when supplied ------------------------------ */
-
-  // Optional since the move to phone sign-in: nothing is sent to this address
-  // and nothing authenticates against it. A present one still has to look like
-  // an address.
   const email = value('email')
   if (email && !EMAIL_SHAPE.test(email)) {
     errors.email = 'Enter an email address like name@example.com, or leave it blank.'
   }
 
-  const pan = value('pan')
-  if (pan && !PAN_SHAPE.test(pan)) {
-    errors.pan = 'A PAN looks like ABCDE1234F — five letters, four digits, one letter.'
+  if (!value('address')) {
+    errors.address = 'Please enter your address.'
+  }
+
+  if (!value('city')) {
+    errors.city = 'Please enter your city or town.'
+  }
+
+  const state = value('state')
+  if (!state) {
+    errors.state = 'Please choose your state.'
+  } else if (!INDIAN_STATES.includes(state)) {
+    errors.state = 'Please choose one of the listed states.'
   }
 
   const pincode = value('pincode')
-  if (pincode && !PINCODE_SHAPE.test(pincode)) {
-    errors.pincode = 'A pincode is exactly 6 digits.'
+  if (!pincode) {
+    errors.pincode = 'Please enter your PIN code.'
+  } else if (!PINCODE_SHAPE.test(pincode)) {
+    errors.pincode = 'A PIN code is exactly 6 digits.'
   }
 
-  const ifsc = value('bank_ifsc')
-  if (ifsc && !IFSC_SHAPE.test(ifsc)) {
-    errors.bank_ifsc = 'An IFSC looks like HDFC0001234 — four letters, a zero, then six characters.'
+  /* ---- 4. Tax ---------------------------------------------------------- */
+
+  const pan = value('pan')
+  if (!pan) {
+    errors.pan = 'Please enter your PAN.'
+  } else if (!PAN_SHAPE.test(pan)) {
+    errors.pan = 'A PAN looks like ABCDE1234F — five letters, four digits, one letter.'
   }
 
-  const gender = value('gender')
-  if (gender && !GENDERS.includes(gender)) {
-    errors.gender = 'Please choose one of the listed options.'
+  /* ---- 5. Nominee — all optional --------------------------------------- */
+
+  const nomineeRelation = value('nominee_relation')
+  if (nomineeRelation && !NOMINEE_RELATIONS.includes(nomineeRelation)) {
+    errors.nominee_relation = 'Please choose one of the listed options.'
   }
 
-  const maritalStatus = value('marital_status')
-  if (maritalStatus && !MARITAL_STATUSES.includes(maritalStatus)) {
-    errors.marital_status = 'Please choose one of the listed options.'
-  }
-
-  const dob = value('dob')
-  if (dob) {
-    if (!isCalendarDate(dob)) {
-      errors.dob = 'Enter a date as YYYY-MM-DD.'
-    } else if (dob > latestAdultDob(today)) {
-      errors.dob = `You must be at least ${MINIMUM_AGE_YEARS} years old to register.`
-    }
-  }
-
-  // The nominee's date of birth carries no age rule: a nominee is routinely a
-  // child, and `members` has no CHECK on `nominee_dob`. Only the format.
+  // No age rule: a nominee is routinely a child, and `members` has no CHECK on
+  // `nominee_dob`. Only the format.
   const nomineeDob = value('nominee_dob')
   if (nomineeDob && !isCalendarDate(nomineeDob)) {
     errors.nominee_dob = 'Enter a date as YYYY-MM-DD.'
   }
 
+  /* ---- 6. Bank — optional, but coherent when started ------------------- */
+
+  const account = value('bank_account')
+  const accountConfirm = value('bank_account_confirm')
+
+  if (account && !BANK_ACCOUNT_SHAPE.test(account)) {
+    errors.bank_account = 'An account number is between 9 and 18 digits.'
+  }
+
+  // The match is checked whenever EITHER box has something in it, so clearing
+  // one of a matching pair is caught rather than silently accepted.
+  if ((account || accountConfirm) && account !== accountConfirm) {
+    errors.bank_account_confirm = 'The two account numbers do not match.'
+  }
+
+  const ifsc = value('bank_ifsc')
+  if (ifsc && !IFSC_SHAPE.test(ifsc)) {
+    errors.bank_ifsc = 'An IFSC is 11 characters, like HDFC0001234.'
+  }
+
+  /* ---- 7. Declarations ------------------------------------------------- */
+
+  if (value('accept_terms') !== 'true') {
+    errors.accept_terms =
+      'Please confirm you have read and agree to the Distributor Agreement, Terms & Conditions and Business Plan.'
+  }
+
+  if (value('accept_single_id') !== 'true') {
+    errors.accept_single_id = 'Please confirm you hold only one Jeevon ID.'
+  }
+
   return errors
 }
+
+/* -------------------------------------------------------------------------- */
+/* The payload                                                                */
+/* -------------------------------------------------------------------------- */
 
 /**
  * The payload `register_member` reads, built from validated form values.
@@ -388,42 +620,48 @@ export function validateRegistration(values = {}, { today = new Date() } = {}) {
  * passes straight to `register_member`. So the keys here are the database's own
  * payload keys and nothing in between renames them.
  *
- * **`email` IS in the payload now**, and that reversal is the whole of the move
- * to phone sign-in. It used to be excluded because `register_member` read the
- * address from the auth user — GoTrue owned the login identity. The identity is
- * now the phone number, which `register_member` still reads from the auth user
- * (`auth.users.phone`), and the email has been demoted to an ordinary optional
- * profile field, which means it has to travel the same way every other profile
- * field does.
+ * THE THREE KEYS THAT ARE NOT FORM FIELDS:
  *
- * **`mobile` is in the payload too, and `register_member` ignores it.** That is
- * not an oversight worth tidying: the stored mobile is derived from the number
- * GoTrue actually sent the OTP to, never from what the form submitted, because
- * the form is not the authority on which handset answered. It is sent anyway so
- * that `raw_user_meta_data` records what the registrant typed, which is what a
- * support conversation about a mistyped number starts from.
+ *   declarations_accepted  `'true'` only when BOTH checkboxes are ticked.
+ *                          `register_member` turns it into
+ *                          `declarations_accepted_at = now()`, so the timestamp
+ *                          is the server's rather than the browser's — a clock
+ *                          the registrant can set is not evidence.
+ *   terms_version          the constant this build rendered the links with.
+ *   placement_code         a form field, but worth naming here: it is omitted
+ *                          when blank, and `register_member` stores NULL, which
+ *                          is what makes the walk start at the sponsor.
  *
- * Two things are still deliberately absent. There is no **password** because
- * there is no password. And there is no **`status`, `member_code`,
- * `placement_parent_id` or `leg`**, because registration never places and never
- * activates (Property 17); a payload that carried them would be silently
- * ignored, which is worse than not sending them.
+ * `mobile` is in the payload and `register_member` IGNORES it, deriving the
+ * stored number from `auth.users.phone` instead. That is not an oversight worth
+ * tidying: the form is not the authority on which handset answered the OTP. It
+ * is sent so `raw_user_meta_data` records what the registrant typed, which is
+ * where a support conversation about a mistyped number starts.
  *
- * Empty optional fields are omitted rather than sent as `''`, so the database
+ * Empty optional fields are OMITTED rather than sent as `''`, so the database
  * stores NULL by `nullif(btrim(...), '')` agreeing with us rather than by
- * cleaning up after us. That is also what makes a blank email arrive as a
- * missing key, which is the case `register_member`'s `nullif` turns into NULL
- * and skips the duplicate check for.
+ * cleaning up after us.
  *
- * @param {Record<string, string>} values
+ * @param {Record<string, unknown>} values
  * @returns {Record<string, string>}
  */
 export function buildRegistrationPayload(values = {}) {
   const payload = {}
 
   for (const field of REGISTRATION_FIELDS) {
+    if (CLIENT_ONLY_FIELDS.includes(field)) continue
+
     const normalised = normalise(field, values[field])
     if (normalised !== '') payload[field] = normalised
+  }
+
+  const accepted =
+    normalise('accept_terms', values.accept_terms) === 'true' &&
+    normalise('accept_single_id', values.accept_single_id) === 'true'
+
+  if (accepted) {
+    payload.declarations_accepted = 'true'
+    payload.terms_version = TERMS_VERSION
   }
 
   return payload

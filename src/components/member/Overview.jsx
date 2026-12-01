@@ -2,9 +2,11 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { useQuery } from '../../hooks/useQuery'
-import { fetchLegCounts, fetchMyPins, fetchSponsor } from '../../lib/api'
+import { fetchDownline, fetchLegCounts, fetchMyPins, fetchSponsor } from '../../lib/api'
 import { buildReferralLink } from '../../lib/referral'
+import { LEGS } from '../../lib/validate'
 import { formatDate, formatDateTime } from '../../lib/dates'
+import { CONTROL_CLASSES, SELECT_CHEVRON_STYLE, SELECT_CLASSES } from '../form/controls'
 import { AlertIcon, CheckCircleIcon, CopyIcon, TicketIcon } from '../icons'
 import {
   Button,
@@ -274,11 +276,30 @@ function LegCount({ legend, value }) {
 }
 
 /**
- * The referral link, with a copy button.
+ * The referral link, with a copy button and an optional placement picker.
  *
  * Shown to an inactive member too, greyed and with an explanation, rather than
  * hidden. A member who cannot see the link does not know it exists; a member who
  * can see it and is told why it is not live yet has a reason to activate.
+ *
+ * ── THE PLACEMENT PICKER ────────────────────────────────────────────────────
+ *
+ * By default the link carries only `?ref=<my code>`, and whoever registers
+ * through it lands directly under the sharer. The picker adds `&place=` and
+ * `&side=`, which pre-fill the Placement ID and Position fields on the
+ * registration form — so a member building a leg can hand out a link that seats
+ * the next joining exactly where they want it, instead of talking somebody
+ * through typing a Member ID over the phone.
+ *
+ * WHAT THE FREE/TAKEN LABELS ARE AND ARE NOT. They are derived from the downline
+ * rows this page already has, which makes them free to compute and accurate for
+ * the common case. They are NOT authoritative, for three reasons worth knowing:
+ * `get_downline` returns only `active` members, so a BLOCKED member holding a
+ * slot reads as free; it is depth-capped, so a slot filled below the cap is
+ * invisible; and the tree moves between this render and whenever the link is
+ * used. The authority is `validate_placement`, which the registration form calls
+ * and which re-checks both slots at the moment somebody registers. The labels
+ * here say "looks free" rather than "is free" for exactly that reason.
  *
  * The copy itself goes through `navigator.clipboard`, which is not available on
  * an insecure origin and can be refused by permissions policy. Both are handled
@@ -288,8 +309,41 @@ function LegCount({ legend, value }) {
 function ReferralPanel({ memberCode, active }) {
   const [copied, setCopied] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
+  const [pickerOpen, setPickerOpen] = useState(false)
+  const [placementCode, setPlacementCode] = useState('')
+  const [side, setSide] = useState('')
 
-  const link = buildReferralLink(memberCode)
+  // Only an active member has a tree to place anybody into, so the picker is not
+  // offered — and the query not issued — for anybody else.
+  const readDownline = useCallback(() => fetchDownline(null, 6), [])
+  const { data: downline } = useQuery(readDownline, { enabled: active && pickerOpen })
+
+  const rows = downline ?? []
+
+  /**
+   * Who this member may name as a placement: themself, plus every active member
+   * beneath them. `get_downline(null)` returns the caller at depth 0, so the
+   * list is the rows as they arrive, sorted shallowest first and then by name so
+   * the ordering is stable between renders.
+   */
+  const candidates = [...rows].sort(
+    (a, b) => a.depth - b.depth || String(a.full_name).localeCompare(String(b.full_name)),
+  )
+
+  const chosen = candidates.find((row) => row.member_code === placementCode) ?? null
+
+  /** Does any visible row already sit in this (parent, side) slot? */
+  const slotLooksTaken = (parentId, leg) =>
+    rows.some((row) => row.placement_parent_id === parentId && row.leg === leg)
+
+  // Both or neither, matching `buildReferralLink`: a `place` with no `side`
+  // would pre-fill a Placement ID and leave the required Position blank.
+  const usePlacement = Boolean(pickerOpen && placementCode && side)
+
+  const link = buildReferralLink(
+    memberCode,
+    usePlacement ? { placement: placementCode, side } : {},
+  )
 
   async function copy() {
     if (!link) return
@@ -335,6 +389,95 @@ function ReferralPanel({ memberCode, active }) {
           {copied ? 'Copied' : 'Copy link'}
         </Button>
       </div>
+
+      {active && (
+        <div className="mt-4">
+          <button
+            type="button"
+            onClick={() => setPickerOpen((open) => !open)}
+            aria-expanded={pickerOpen}
+            aria-controls="referral-placement-picker"
+            className="text-sm font-medium text-sage-700 underline hover:text-sage-800"
+          >
+            {pickerOpen ? 'Hide placement options' : 'Place them under a specific member'}
+          </button>
+
+          <div
+            id="referral-placement-picker"
+            hidden={!pickerOpen}
+            className="mt-4 grid gap-4 rounded-2xl border border-sand/80 bg-cream/40 px-4 py-4 sm:grid-cols-2"
+          >
+            <div>
+              <label
+                htmlFor="referral-placement"
+                className="mb-1.5 block text-sm font-medium text-ink"
+              >
+                Place under
+              </label>
+              <select
+                id="referral-placement"
+                value={placementCode}
+                onChange={(event) => setPlacementCode(event.target.value)}
+                className={`${CONTROL_CLASSES} border-sand hover:border-sage-300 ${SELECT_CLASSES}`}
+                style={SELECT_CHEVRON_STYLE}
+              >
+                <option value="">Directly under me</option>
+                {candidates.map((row) => (
+                  <option key={row.member_code} value={row.member_code}>
+                    {'\u00a0'.repeat(row.depth * 2)}
+                    {row.full_name} ({row.member_code})
+                    {row.depth === 0 ? ' — me' : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="referral-side" className="mb-1.5 block text-sm font-medium text-ink">
+                Side
+              </label>
+              <select
+                id="referral-side"
+                value={side}
+                onChange={(event) => setSide(event.target.value)}
+                disabled={!placementCode}
+                className={`${CONTROL_CLASSES} border-sand hover:border-sage-300 ${SELECT_CLASSES} disabled:cursor-not-allowed disabled:bg-cream disabled:text-muted`}
+                style={SELECT_CHEVRON_STYLE}
+              >
+                <option value="">Choose a side…</option>
+                {LEGS.map((leg) => (
+                  <option key={leg} value={leg}>
+                    {leg === 'left' ? 'Left' : 'Right'}
+                    {chosen
+                      ? slotLooksTaken(chosen.member_id, leg)
+                        ? ' — looks taken'
+                        : ' — looks free'
+                      : ''}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="text-xs leading-relaxed text-muted sm:col-span-2">
+              {usePlacement ? (
+                <>
+                  The link now pre-fills <strong className="font-semibold">{chosen?.full_name}</strong>{' '}
+                  as the Placement ID and <strong className="font-semibold">{side === 'left' ? 'Left' : 'Right'}</strong>{' '}
+                  as the Position. Both stay editable on the form, and Jeevon re-checks the spot
+                  when they register — if it has filled up by then, they move to the next free spot
+                  down that same side.
+                </>
+              ) : (
+                <>
+                  Pick a member and a side to pre-fill where the next joining sits. “Looks free” is
+                  based on the team you can see here, not a reservation — the spot is confirmed when
+                  they actually register.
+                </>
+              )}
+            </p>
+          </div>
+        </div>
+      )}
 
       {/* The outcome, announced. `role="status"` rather than `role="alert"`:
           copying is a success, and an assertive interruption for it would talk
