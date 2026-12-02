@@ -33,20 +33,42 @@ produced.
 
 ### Why not Cloudflare Workers Builds
 
-It was configured for `jeevon-com` and never deployed anything;
-`wrangler deployments list` showed every deployment of both Workers, for their
-whole history, authored by a human from the CLI and none from a Git trigger.
+**It was firing all along. It was publishing a broken build.** That is worth
+stating plainly because the symptom reads as "the deploy is not running", and
+it sent one investigation down the wrong path entirely.
 
-The structural reason not to go back to it: Workers Builds attaches one build
-configuration to one Worker, and its deploy step runs `wrangler deploy` with the
-default config file. There is no way to make it also run
-`--config wrangler.admin.jsonc`. So even a correctly wired integration keeps at
-most ONE of the two origins current, and `admin.jeevon.shop` silently drifts
-behind `main` — which is what had happened.
+What it actually does for `jeevon-com`: builds on push to `main`, succeeds, and
+deploys a bundle **with no `VITE_SUPABASE_ANON_KEY`**, because its build
+environment does not have one. The tell is the bundle size. With no anon key
+`isSupabaseConfigured` is false, `supabase` is `null`, and Vite then tree-shakes
+`@supabase/supabase-js` out of the graph entirely — about 208 kB of it. So:
 
-If the dashboard integration is still connected, **disconnect it**
-(Workers & Pages → `jeevon-com` → Settings → Build), or the two deploy paths
-will race and the loser's build wins at random.
+| entry bundle | what it is |
+| --- | --- |
+| ~525 kB, contains `createClient` and a `eyJ…` JWT | correctly configured |
+| ~316 kB, neither | **built without the anon key — auth is dead** |
+
+A quick check on any suspect deployment:
+
+```powershell
+curl.exe -s https://jeevon.shop/assets/index-<hash>.js -o "$env:TEMP\b.js"
+Select-String -Path "$env:TEMP\b.js" -Pattern 'createClient' -SimpleMatch -Quiet
+```
+
+`false` means the member site has no working sign-in, and the landing page still
+renders perfectly, which is why nobody notices.
+
+It also only ever deploys ONE of the two Workers. Workers Builds attaches one
+build configuration to one Worker and its deploy step runs `wrangler deploy`
+with the default config file; there is no way to make it also run
+`--config wrangler.admin.jsonc`. So `admin.jeevon.shop` never updates from it at
+all.
+
+**So the dashboard integration must be disconnected** — Workers & Pages →
+`jeevon-com` → Settings → Build → disconnect the repository. Until it is, every
+push to `main` republishes the broken member bundle and clobbers whatever the
+workflow or a manual deploy just published. The two paths race and the later one
+wins.
 
 ### The secrets the workflow needs
 
