@@ -18,12 +18,14 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 
 import { formatPrice } from '../../src/lib/format'
 
 vi.mock('../../src/lib/api', () => ({
+  fetchDownline: vi.fn(),
   fetchLegCounts: vi.fn(),
   fetchMyPins: vi.fn(),
   fetchSponsor: vi.fn(),
@@ -104,11 +106,12 @@ function sectionOf(text) {
   return node.closest('section') ?? node.closest('div[class*="rounded-"]') ?? node.parentElement
 }
 
-async function renderOverview({ status = 'active' } = {}) {
+async function renderOverview({ status = 'active', downline = [] } = {}) {
   memberState.member = { ...MEMBER, status }
   memberState.status = status
 
   api.fetchWalletSummary.mockResolvedValue(WALLET)
+  api.fetchDownline.mockResolvedValue(downline)
   api.fetchLegCounts.mockResolvedValue({ left: 14, right: 9 })
   api.fetchMyPins.mockResolvedValue([{ id: 'p1', status: 'unused' }])
   api.fetchSponsor.mockResolvedValue(null)
@@ -196,5 +199,119 @@ describe('member Overview — section order', () => {
     const grid = sectionOf('Your account').parentElement
     expect(grid.className).toContain('lg:grid-cols-2')
     expect(grid.contains(sectionOf('Earnings'))).toBe(false)
+  })
+})
+
+/* -------------------------------------------------------------------------- */
+/* The referral link's placement picker                                       */
+/* -------------------------------------------------------------------------- */
+
+/** `get_downline(null)` shape: the caller at depth 0, then their team. */
+const DOWNLINE = [
+  {
+    member_id: 'm1',
+    member_code: 'JEE200001',
+    full_name: 'Ananya Sharma',
+    depth: 0,
+    leg: null,
+    placement_parent_id: null,
+  },
+  {
+    member_id: 'm2',
+    member_code: 'JEE200002',
+    full_name: 'Bharat Rao',
+    depth: 1,
+    leg: 'left',
+    placement_parent_id: 'm1',
+  },
+  {
+    member_id: 'm3',
+    member_code: 'JEE200003',
+    full_name: 'Chitra Devi',
+    depth: 1,
+    leg: 'right',
+    placement_parent_id: 'm1',
+  },
+]
+
+/** The read-only input the panel shows the link in. */
+function referralLink() {
+  return screen.getByLabelText('Your referral link')
+}
+
+describe('member Overview — referral placement picker', () => {
+  it('shares a sponsor-only link until a placement is chosen', async () => {
+    await renderOverview({ status: 'active' })
+
+    expect(referralLink().value).toContain('ref=JEE200001')
+    expect(referralLink().value).not.toContain('place=')
+    expect(referralLink().value).not.toContain('side=')
+
+    // The downline is only fetched once the picker is opened, so a member who
+    // never touches it pays nothing for it.
+    expect(api.fetchDownline).not.toHaveBeenCalled()
+  })
+
+  it('adds place and side once both are picked', async () => {
+    await renderOverview({ status: 'active', downline: DOWNLINE })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /place them under a specific member/i }))
+
+    await waitFor(() => {
+      expect(api.fetchDownline).toHaveBeenCalled()
+    })
+
+    // The whole team is offered, the member themself included — placing
+    // somebody directly under yourself on a named side is the common case.
+    const placeUnder = await screen.findByLabelText('Place under')
+    await waitFor(() => {
+      expect(placeUnder.querySelectorAll('option')).toHaveLength(DOWNLINE.length + 1)
+    })
+
+    await user.selectOptions(placeUnder, 'JEE200002')
+
+    // A placement with no side yet is not enough: it would pre-fill the
+    // Placement ID and leave the required Position blank.
+    expect(referralLink().value).not.toContain('place=')
+
+    await user.selectOptions(screen.getByLabelText('Side'), 'left')
+
+    await waitFor(() => {
+      expect(referralLink().value).toContain('ref=JEE200001&place=JEE200002&side=left')
+    })
+  })
+
+  it('labels a slot it can see as taken, and an empty one as free', async () => {
+    await renderOverview({ status: 'active', downline: DOWNLINE })
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole('button', { name: /place them under a specific member/i }))
+    const placeUnder = await screen.findByLabelText('Place under')
+    await waitFor(() => {
+      expect(placeUnder.querySelectorAll('option')).toHaveLength(DOWNLINE.length + 1)
+    })
+
+    // Under the member themself, both legs are filled by the two depth-1 rows.
+    await user.selectOptions(placeUnder, 'JEE200001')
+    const side = screen.getByLabelText('Side')
+    expect(side).toHaveTextContent('Left — looks taken')
+    expect(side).toHaveTextContent('Right — looks taken')
+
+    // Under Bharat, nothing is visible beneath him, so both legs look free.
+    // "Looks", not "is": `get_downline` sees only active members and is depth
+    // capped, and `validate_placement` is the authority at registration time.
+    await user.selectOptions(placeUnder, 'JEE200002')
+    expect(side).toHaveTextContent('Left — looks free')
+    expect(side).toHaveTextContent('Right — looks free')
+  })
+
+  it('does not offer the picker to an inactive member', async () => {
+    await renderOverview({ status: 'inactive' })
+
+    expect(
+      screen.queryByRole('button', { name: /place them under a specific member/i }),
+    ).not.toBeInTheDocument()
+    expect(api.fetchDownline).not.toHaveBeenCalled()
   })
 })

@@ -15,12 +15,18 @@ import AuthShell from './AuthShell'
  *
  * Two things here are requirements rather than taste.
  *
- * **One error message for two failures (R4.7).** An unknown email address and a
- * wrong password produce the same sentence, because telling them apart turns the
- * form into an account-enumeration oracle: anyone could discover which addresses
- * are registered by watching which one of two messages comes back. GoTrue
- * already does this server-side — both arrive as `invalid_credentials` — and the
- * message map keeps it that way on the way out.
+ * **One error message for every failure (R4.7).** An unknown Member ID, an
+ * unknown email address and a wrong password all produce the same sentence,
+ * because telling them apart turns the form into an account-enumeration oracle:
+ * anyone could discover which accounts exist by watching which message comes
+ * back, and Member IDs are sequential so the range could simply be walked.
+ * GoTrue already does this for email — both arrive as `invalid_credentials` —
+ * and the Worker's `/api/login` route returns that same code for the Member ID
+ * path, including for an ID that matches nobody.
+ *
+ * **The field takes either identifier, and the server decides which.** See the
+ * comment on the input itself, and `signIn` in `AuthProvider` for why a Member
+ * ID cannot be resolved in the browser.
  *
  * **The retained path is replayed exactly once (R2.3).** `RequireAuth` puts
  * `{ from }` in the `<Navigate>` state, this page reads `location.state?.from`,
@@ -31,7 +37,7 @@ import AuthShell from './AuthShell'
  * no stale path to replay tomorrow.
  */
 
-const FIELD_ORDER = ['email', 'password']
+const FIELD_ORDER = ['identifier', 'password']
 
 export default function LoginPage() {
   const uid = useId()
@@ -42,7 +48,7 @@ export default function LoginPage() {
   const location = useLocation()
   const { phase, session, signIn } = useAuth()
 
-  const [values, setValues] = useState({ email: '', password: '' })
+  const [values, setValues] = useState({ identifier: '', password: '' })
   const [errors, setErrors] = useState({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(null)
@@ -88,7 +94,11 @@ export default function LoginPage() {
     // is not an email address" for a value that is simply not registered, which
     // is both unhelpful and the enumeration hint R4.7 is trying to avoid.
     const nextErrors = {}
-    if (!values.email.trim()) nextErrors.email = 'Please enter your email address.'
+    if (!values.identifier.trim()) {
+      nextErrors.identifier = IS_ADMIN_APP
+        ? 'Please enter your email address.'
+        : 'Please enter your Member ID or email address.'
+    }
     if (!values.password) nextErrors.password = 'Please enter your password.'
 
     setErrors(nextErrors)
@@ -99,7 +109,7 @@ export default function LoginPage() {
 
     setSubmitting(true)
 
-    const { error } = await signIn(values.email, values.password)
+    const { error } = await signIn(values.identifier, values.password)
 
     if (error) {
       console.error('[Jeevon] Sign-in failed:', error)
@@ -131,7 +141,7 @@ export default function LoginPage() {
       intro={
         IS_ADMIN_APP
           ? 'Sign in with your administrator account to reach the Jeevon console.'
-          : 'Use the email address and password you registered with.'
+          : 'Use your Member ID — or the email address you registered with — and your password.'
       }
       footer={
         IS_ADMIN_APP ? null : (
@@ -152,20 +162,47 @@ export default function LoginPage() {
       <StatusRegion>{submitError && <ErrorPanel>{submitError}</ErrorPanel>}</StatusRegion>
 
       <form ref={formRef} onSubmit={handleSubmit} noValidate className="grid gap-5">
-        <Field id={fieldId('email')} label="Email address" error={errors.email}>
+        {/*
+          ONE FIELD FOR BOTH IDENTIFIERS on the member site. A member knows
+          their Member ID — it is on their dashboard, on their referral link and
+          on everything they are sent — far better than the address they
+          registered with months ago. Two separate fields, or a radio to pick
+          which kind of identifier you are about to type, would be asking the
+          member to do work the server can do by looking at the value.
+
+          `type="text"`, not `type="email"`: a browser will refuse to submit
+          `JEE100042` from an email input and show its own validation bubble,
+          which is a dead end the member cannot read their way out of. The shape
+          is decided server-side either way.
+
+          The admin console keeps the email-only wording. Administrators have no
+          Member ID — an administrator is a row in `admin_users` and nothing in
+          `members` — so offering them one would be offering something that
+          cannot work.
+        */}
+        <Field
+          id={fieldId('identifier')}
+          label={IS_ADMIN_APP ? 'Email address' : 'Member ID or email'}
+          error={errors.identifier}
+          hint={IS_ADMIN_APP ? undefined : 'For example JEE100042, or the email you registered with.'}
+        >
           <input
-            id={fieldId('email')}
-            name="email"
-            type="email"
-            value={values.email}
+            id={fieldId('identifier')}
+            name="identifier"
+            type={IS_ADMIN_APP ? 'email' : 'text'}
+            value={values.identifier}
             onChange={handleChange}
-            autoComplete="email"
-            placeholder="you@example.com"
+            autoComplete={IS_ADMIN_APP ? 'email' : 'username'}
+            placeholder={IS_ADMIN_APP ? 'you@example.com' : 'JEE100042'}
             required
             autoFocus
-            aria-invalid={Boolean(errors.email)}
-            aria-describedby={describedBy(fieldId('email'), errors.email)}
-            className={`${CONTROL_CLASSES} ${borderClasses(errors.email)}`}
+            aria-invalid={Boolean(errors.identifier)}
+            aria-describedby={describedBy(
+              fieldId('identifier'),
+              errors.identifier,
+              IS_ADMIN_APP ? undefined : 'For example JEE100042, or the email you registered with.',
+            )}
+            className={`${CONTROL_CLASSES} ${borderClasses(errors.identifier)}`}
           />
         </Field>
 
