@@ -125,6 +125,10 @@ export const MESSAGES = Object.freeze({
     'That week has not finished yet. Payouts can only be created once the week has closed on Sunday night.',
   JV402: 'Only a pending payout can be cancelled.',
   JV410: 'Select at least one pending payout and enter the bank reference (UTR).',
+  // Raised when a retry has nothing to do: no unresolved income error for that
+  // member, or no activation at all. Pressing Retry twice lands here, and the
+  // honest answer is that the first press already dealt with it.
+  JV411: 'There is nothing to retry for that member. It may already have been credited.',
 
   /* ---- Standard SQLSTATEs, where Postgres already says the right thing -- */
   // 42501 is Decision 5's column-privilege denial: a member naming a column the

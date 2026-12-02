@@ -89,6 +89,7 @@
 --   JV401  that week has not finished yet in IST
 --   JV402  only a pending payout can be cancelled
 --   JV410  mark-as-paid was called with no pending payout, or no reference
+--   JV411  there is nothing to retry for that member
 --
 -- JV002 (administrator privileges required) is re-used unchanged, so the
 -- existing `messageFor` mapping and the admin console's authorisation handling
@@ -568,6 +569,58 @@ $jv_wallet_income_constraints$;
 
 
 -- ----------------------------------------------------------------------------
+-- income_engine_errors — the engine's failures, where somebody will see them
+--
+-- The activation trigger swallows an engine failure on purpose: a member who
+-- cannot spend the E-PIN they paid for is stuck, and a missing commission row
+-- is not. But "swallowed" must not mean "lost". A WARNING in the Postgres log
+-- is invisible to the person who can actually do something about it, so the
+-- failure is also recorded HERE, and the admin Income screen shows every
+-- unresolved row with a Retry button.
+--
+-- THE ROW IS WRITTEN FROM THE EXCEPTION HANDLER, which is what makes it
+-- survive. A plpgsql `exception` block is a subtransaction: when the engine
+-- raises, every write it made is rolled back, and the handler then runs in the
+-- restored outer transaction. So this INSERT commits along with the activation
+-- while the engine's partial work does not — the two things that have to be
+-- true at once.
+--
+-- THAT ROLLBACK IS ALSO THE IDEMPOTENCY GUARANTEE for the retry. An unresolved
+-- error row means the engine's subtransaction aborted, which means NOTHING was
+-- written for that activation: no wallet credit, and no `member_business`
+-- increment either. `admin_retry_activation_income` therefore knows it is
+-- starting from a clean slate, and the chain of reasoning is why the retry can
+-- be a plain re-run rather than a reconciliation.
+--
+-- `error` holds the message and the SQLSTATE together, because the code is the
+-- part that does not move between releases and the message is the part a human
+-- reads. One column, as the schema asks for, with both in it.
+--
+-- ON DELETE CASCADE: a diagnostic about a member is worthless without them,
+-- and `admin_delete_member` must not be blocked by a table it has never heard
+-- of.
+-- ----------------------------------------------------------------------------
+create table if not exists public.income_engine_errors (
+  id           uuid primary key default gen_random_uuid(),
+
+  member_id    uuid not null
+                 constraint income_engine_errors_member_id_fkey
+                   references public.members (id) on delete cascade,
+
+  error        text not null,
+
+  created_at   timestamptz not null default now(),
+
+  -- Null until an administrator retries successfully. The retry RPC sets both
+  -- of these in the same transaction as the credit it just wrote.
+  resolved_at  timestamptz,
+  resolved_by  uuid
+                 constraint income_engine_errors_resolved_by_fkey
+                   references auth.users (id) on delete set null
+);
+
+
+-- ----------------------------------------------------------------------------
 -- members.bank_account_holder
 --
 -- The payout CSV and the bank's bulk-upload format both need the ACCOUNT
@@ -615,6 +668,14 @@ create index if not exists payouts_status_idx on public.payouts (status);
 create index if not exists payouts_member_idx on public.payouts (member_id);
 
 create index if not exists member_business_week_idx on public.member_business (week_start);
+
+-- Partial, because the admin screen only ever asks for the unresolved ones and
+-- a resolved row is history nobody queries by.
+create index if not exists income_engine_errors_unresolved_idx
+  on public.income_engine_errors (created_at desc)
+  where resolved_at is null;
+create index if not exists income_engine_errors_member_idx
+  on public.income_engine_errors (member_id);
 
 
 -- ############################################################################
@@ -967,9 +1028,8 @@ $jv_apply_activation_business$;
 -- inside the trigger, the whole activation transaction would roll back and the
 -- member would be told their E-PIN could not be used, with no way to proceed
 -- and nothing they could do about it. Losing a commission row is recoverable:
--- the ledger can be rebuilt by truncating `member_business` and re-running the
--- back-fill, and a missed credit can be inserted. Losing the ability to
--- activate is not.
+-- it can be retried from the admin console. Losing the ability to activate is
+-- not.
 --
 -- So the engine's failure is downgraded to a WARNING, which lands in the
 -- Postgres log with the SQLSTATE, the message and the member's id. A plpgsql
@@ -977,6 +1037,19 @@ $jv_apply_activation_business$;
 -- rolled back cleanly while the activation's own writes survive — which is
 -- precisely the behaviour wanted and the reason this is a handler rather than
 -- an `if` over some pre-check.
+--
+-- AND IT IS RECORDED, not only logged. A WARNING in a Postgres log is invisible
+-- to the person who can fix it, so the handler also writes an
+-- `income_engine_errors` row, which the admin Income screen lists with a Retry
+-- button. That INSERT runs after the subtransaction has aborted, so it commits
+-- with the activation while the engine's partial work stays rolled back.
+--
+-- THE LOGGING INSERT HAS ITS OWN HANDLER, which is not paranoia for its own
+-- sake: this whole function exists so that nothing about income can stop an
+-- activation, and an un-guarded INSERT here would be a new way for exactly
+-- that to happen — a full disk, a constraint added later, a permission
+-- changed. If even the record-keeping fails, the WARNING above has already
+-- been emitted and the activation still goes through.
 --
 -- AFTER, not BEFORE: the engine reads `placement_parent_id` and `leg` off the
 -- row being activated, and those are written by the same UPDATE. A BEFORE
@@ -993,13 +1066,28 @@ create or replace function public.members_activation_business()
   security definer
   set search_path = ''
 as $jv_members_activation_business$
+declare
+  v_error text;
 begin
   begin
     perform public.apply_activation_business(new.id, true);
   exception
     when others then
-      raise warning 'income engine failed for member % (%): % [%]',
-                    new.id, coalesce(new.member_code, '?'), sqlerrm, sqlstate;
+      -- Captured before anything else runs: `sqlerrm` and `sqlstate` describe
+      -- the most recent error, and the INSERT below is itself a statement.
+      v_error := sqlerrm || ' [' || sqlstate || ']';
+
+      raise warning 'income engine failed for member % (%): %',
+                    new.id, coalesce(new.member_code, '?'), v_error;
+
+      begin
+        insert into public.income_engine_errors (member_id, error)
+        values (new.id, v_error);
+      exception
+        when others then
+          raise warning 'could not record the income engine failure for member %: % [%]',
+                        new.id, sqlerrm, sqlstate;
+      end;
   end;
 
   return null;
@@ -1713,6 +1801,165 @@ $jv_admin_cancel_payout$;
 
 
 -- ----------------------------------------------------------------------------
+-- admin_list_income_errors(p_include_resolved) — activations that earned nothing
+--
+-- The admin Income screen's alert list. Unresolved by default, because an
+-- unresolved row is a member who is owed money and has not been paid it, and
+-- that is the only reason this screen exists. The resolved ones are available
+-- for an audit but are not the thing anybody needs to act on.
+--
+-- Joined to `members` here rather than embedded by the client, so the Retry
+-- button has the member's code to show and their id to send in one row.
+-- ----------------------------------------------------------------------------
+create or replace function public.admin_list_income_errors(
+    p_include_resolved boolean default false)
+  returns table (
+    id           uuid,
+    member_id    uuid,
+    member_code  text,
+    full_name    text,
+    error        text,
+    created_at   timestamptz,
+    resolved_at  timestamptz,
+    activated_at timestamptz)
+  language plpgsql
+  security definer
+  set search_path = ''
+as $jv_admin_list_income_errors$
+begin
+  perform public.assert_admin();
+
+  return query
+  select e.id, e.member_id, m.member_code, m.full_name, e.error,
+         e.created_at, e.resolved_at, m.activated_at
+    from public.income_engine_errors e
+    join public.members m on m.id = e.member_id
+   where coalesce(p_include_resolved, false) or e.resolved_at is null
+   order by e.created_at desc;
+end
+$jv_admin_list_income_errors$;
+
+
+-- ----------------------------------------------------------------------------
+-- admin_retry_activation_income(p_member_id) — run the engine again, once
+--
+-- WHY THIS CANNOT DOUBLE-PAY, stated as the chain of facts it rests on, because
+-- "it checks first" is not a good enough answer for a function that mints money:
+--
+--   1. IT ONLY RUNS WHILE AN UNRESOLVED ERROR ROW EXISTS. No unresolved row,
+--      JV411, nothing happens. The rows are taken `for update` and the whole
+--      call is behind an advisory lock on the member, so two administrators
+--      clicking Retry at the same instant are serialised: the first resolves
+--      the rows, the second finds none and is refused.
+--   2. AN UNRESOLVED ROW MEANS NOTHING WAS WRITTEN. The trigger's handler is a
+--      subtransaction, so when the engine raised, its referral credit, its
+--      matching credits AND its `member_business` increments were all rolled
+--      back together. There is no partial state to reconcile — which is what
+--      lets this be a plain re-run instead of a diff.
+--   3. AND IT STILL CHECKS THE WALLET ANYWAY. If a credit for this activation
+--      already exists, the engine is not re-run at all; the error rows are
+--      simply marked resolved. That covers the one case (2) does not: a stale
+--      error row left behind by a run that actually succeeded.
+--
+--   Point 3 alone would NOT be sufficient, and it is worth saying why, because
+--   it is the obvious implementation. A member whose sponsor is the network
+--   root and whose only ancestor is the root earns no wallet row at all on a
+--   successful run, while their ancestors' `member_business` counts DO move. A
+--   wallet-only check would read that as "never ran" and re-run it, double
+--   counting a leg. Point 1 is what rules that out.
+--
+-- `p_credit = true`: this is a retry of real income, not a replay of history.
+-- And it RAISES if the engine fails again — the whole transaction rolls back,
+-- the error rows stay unresolved, and the administrator sees why rather than a
+-- row that silently marks itself fixed.
+-- ----------------------------------------------------------------------------
+create or replace function public.admin_retry_activation_income(p_member_id uuid)
+  returns table (
+    member_id        uuid,
+    member_code      text,
+    credited         boolean,
+    already_credited boolean,
+    errors_resolved  int)
+  language plpgsql
+  security definer
+  set search_path = ''
+as $jv_admin_retry_activation_income$
+declare
+  v_code       text;
+  v_activated  timestamptz;
+  v_unresolved int;
+  v_already    boolean;
+  v_resolved   int;
+begin
+  perform public.assert_admin();
+
+  if p_member_id is null then
+    raise exception 'a member is required'
+      using errcode = 'JV411',
+            hint    = 'There is nothing to retry for that member.';
+  end if;
+
+  perform pg_advisory_xact_lock(hashtext('jeevon.income_retry'), hashtext(p_member_id::text));
+
+  select m.member_code, m.activated_at
+    into v_code, v_activated
+    from public.members m
+   where m.id = p_member_id;
+
+  if not found or v_activated is null then
+    raise exception 'member % has no activation to retry income for', p_member_id
+      using errcode = 'JV411',
+            hint    = 'There is nothing to retry for that member.';
+  end if;
+
+  -- Step 1. `for update` holds the rows for the rest of the transaction, so the
+  -- count and the resolve below cannot straddle another administrator's retry.
+  --
+  -- The locking SELECT is wrapped in a subquery with the aggregate OUTSIDE it,
+  -- because `select count(*) … for update` is rejected outright: PostgreSQL
+  -- will not lock rows for a query that does not return them.
+  select count(*)::int
+    into v_unresolved
+    from (
+      select e.id
+        from public.income_engine_errors e
+       where e.member_id = p_member_id
+         and e.resolved_at is null
+         for update
+    ) locked;
+
+  if v_unresolved = 0 then
+    raise exception 'no unresolved income error for member %', v_code
+      using errcode = 'JV411',
+            hint    = 'There is nothing to retry for that member.';
+  end if;
+
+  -- Step 3. The belt to step 2's braces.
+  v_already := exists (
+    select 1
+      from public.wallet_transactions t
+     where t.source_member_id = p_member_id
+       and t.income_type in ('referral', 'matching')
+  );
+
+  if not v_already then
+    perform public.apply_activation_business(p_member_id, true);
+  end if;
+
+  update public.income_engine_errors e
+     set resolved_at = now(),
+         resolved_by = (select auth.uid())
+   where e.member_id = p_member_id
+     and e.resolved_at is null;
+
+  get diagnostics v_resolved = row_count;
+
+  return query select p_member_id, v_code, (not v_already), v_already, v_resolved;
+end
+$jv_admin_retry_activation_income$;
+
+
+-- ----------------------------------------------------------------------------
 -- admin_income_summary() — the whole plan's state, as one row
 --
 -- The admin Income screen's tiles. `pairs_total`/`paid`/`flushed` come from
@@ -1819,9 +2066,10 @@ $jv_admin_income_summary$;
 -- anybody's earnings, not even an empty one.
 -- ############################################################################
 
-alter table public.plan_settings    enable row level security;
-alter table public.member_business  enable row level security;
-alter table public.payouts          enable row level security;
+alter table public.plan_settings         enable row level security;
+alter table public.member_business       enable row level security;
+alter table public.payouts               enable row level security;
+alter table public.income_engine_errors  enable row level security;
 
 
 -- ----------------------------------------------------------------------------
@@ -1881,12 +2129,32 @@ create policy payouts_select_admin
 
 
 -- ----------------------------------------------------------------------------
+-- income_engine_errors — administrators only
+--
+-- NO member-facing policy, deliberately, and this is the one table in the file
+-- where that asymmetry is worth justifying. The row is a stack trace: it holds
+-- a SQLSTATE and whatever text the engine raised. Showing a member "23514:
+-- member_business_pairs_add_up" tells them nothing they can act on and invites
+-- a support call about a bug they cannot see. What they SHOULD see is the
+-- credit, once an administrator has retried it — and until then their wallet
+-- honestly shows the balance they have.
+-- ----------------------------------------------------------------------------
+drop policy if exists income_engine_errors_select_admin on public.income_engine_errors;
+create policy income_engine_errors_select_admin
+  on public.income_engine_errors
+  for select
+  to authenticated
+  using (public.is_admin());
+
+
+-- ----------------------------------------------------------------------------
 -- Table privileges
 --
---   table              anon   authenticated   service_role
---   plan_settings      —      select          all
---   member_business    —      select          all
---   payouts            —      select          all
+--   table                  anon   authenticated   service_role
+--   plan_settings          —      select          all
+--   member_business        —      select          all
+--   payouts                —      select          all
+--   income_engine_errors   —      select          all
 --
 -- `service_role` is granted explicitly rather than inherited from Supabase's
 -- default privileges, for the reason Phase 1's block A3 documents at length:
@@ -1896,17 +2164,20 @@ create policy payouts_select_admin
 -- Every `revoke` precedes its `grant`, so the result is the same whether or not
 -- the privilege was already held.
 -- ----------------------------------------------------------------------------
-revoke all on public.plan_settings   from anon, authenticated, public;
-revoke all on public.member_business from anon, authenticated, public;
-revoke all on public.payouts         from anon, authenticated, public;
+revoke all on public.plan_settings        from anon, authenticated, public;
+revoke all on public.member_business      from anon, authenticated, public;
+revoke all on public.payouts              from anon, authenticated, public;
+revoke all on public.income_engine_errors from anon, authenticated, public;
 
-grant select on public.plan_settings   to authenticated;
-grant select on public.member_business to authenticated;
-grant select on public.payouts         to authenticated;
+grant select on public.plan_settings        to authenticated;
+grant select on public.member_business      to authenticated;
+grant select on public.payouts              to authenticated;
+grant select on public.income_engine_errors to authenticated;
 
-grant select, insert, update, delete on public.plan_settings   to service_role;
-grant select, insert, update, delete on public.member_business to service_role;
-grant select, insert, update, delete on public.payouts         to service_role;
+grant select, insert, update, delete on public.plan_settings        to service_role;
+grant select, insert, update, delete on public.member_business      to service_role;
+grant select, insert, update, delete on public.payouts              to service_role;
+grant select, insert, update, delete on public.income_engine_errors to service_role;
 
 
 -- ----------------------------------------------------------------------------
@@ -1970,6 +2241,10 @@ revoke execute on function public.admin_cancel_payout(uuid)
   from public, anon, authenticated, service_role, supabase_auth_admin;
 revoke execute on function public.admin_income_summary()
   from public, anon, authenticated, service_role, supabase_auth_admin;
+revoke execute on function public.admin_list_income_errors(boolean)
+  from public, anon, authenticated, service_role, supabase_auth_admin;
+revoke execute on function public.admin_retry_activation_income(uuid)
+  from public, anon, authenticated, service_role, supabase_auth_admin;
 
 grant execute on function public.admin_payout_preview(date)              to authenticated;
 grant execute on function public.admin_create_payouts(date)              to authenticated;
@@ -1977,6 +2252,8 @@ grant execute on function public.admin_list_payouts(date)                to auth
 grant execute on function public.admin_mark_payouts_paid(uuid[], text)   to authenticated;
 grant execute on function public.admin_cancel_payout(uuid)               to authenticated;
 grant execute on function public.admin_income_summary()                  to authenticated;
+grant execute on function public.admin_list_income_errors(boolean)       to authenticated;
+grant execute on function public.admin_retry_activation_income(uuid)     to authenticated;
 
 -- INTERNAL — reachable only from inside another security-definer function
 revoke execute on function public.apply_activation_business(uuid, boolean)
