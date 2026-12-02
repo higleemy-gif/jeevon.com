@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { BRAND } from '../../config/site'
-import { CloseIcon, MenuIcon, TicketIcon, TreeIcon, UsersIcon } from '../icons'
+import { BankIcon, CloseIcon, MenuIcon, TicketIcon, TreeIcon, UsersIcon, WalletIcon } from '../icons'
 import { Button } from '../ui/Panel'
 
 /**
@@ -25,6 +25,8 @@ const NAV = [
   { to: '/admin/tree', label: 'Network tree', icon: TreeIcon },
   { to: '/admin/pins', label: 'E-PIN stock', icon: TicketIcon },
   { to: '/admin/requests', label: 'PIN requests', icon: TicketIcon },
+  { to: '/admin/income', label: 'Income', icon: WalletIcon },
+  { to: '/admin/payouts', label: 'Payouts', icon: BankIcon },
 ]
 
 function navClasses({ isActive }) {

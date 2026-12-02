@@ -281,13 +281,27 @@ export function LockIcon(props) {
   )
 }
 
-/** The earnings wallet placeholder. */
+/** The earnings wallet. */
 export function WalletIcon(props) {
   return (
     <Icon {...props}>
       <rect x="3.5" y="6.5" width="17" height="12" rx="3" />
       <path d="M3.5 10.5h17" />
       <path d="M16.5 14.5h1.5" />
+    </Icon>
+  )
+}
+
+/**
+ * A bank. The weekly payout run, as distinct from the wallet it draws from —
+ * money that has left Jeevon rather than money it still owes.
+ */
+export function BankIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 9.5 12 4.5l8.5 5" />
+      <path d="M5.5 9.5v9M9.5 9.5v9M14.5 9.5v9M18.5 9.5v9" />
+      <path d="M3 18.5h18" />
     </Icon>
   )
 }

@@ -2,10 +2,11 @@ import { useCallback, useState } from 'react'
 import { Link } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { useQuery } from '../../hooks/useQuery'
-import { fetchLegCounts, fetchMyPins, fetchSponsor } from '../../lib/api'
+import { fetchLegCounts, fetchMyPins, fetchSponsor, fetchWalletSummary } from '../../lib/api'
 import { buildReferralLink } from '../../lib/referral'
 import { formatDate, formatDateTime } from '../../lib/dates'
-import { AlertIcon, CheckCircleIcon, CopyIcon, TicketIcon } from '../icons'
+import { formatPrice } from '../../lib/format'
+import { AlertIcon, CheckCircleIcon, CopyIcon, TicketIcon, WalletIcon } from '../icons'
 import {
   Button,
   DataList,
@@ -53,6 +54,15 @@ export default function Overview() {
   const active = status === 'active'
   const readCounts = useCallback(() => fetchLegCounts(null), [])
   const { data: counts } = useQuery(readCounts, { enabled: active })
+
+  /* ---- Earnings, for an active member only ----------------------------- */
+
+  // Asked only when active, for the same reason as the leg counts: a zero
+  // balance shown to somebody who is not in the tree reads as "you have earned
+  // nothing" when the honest answer is "you have not started yet", and the
+  // activation banner above is already saying that better.
+  const readWallet = useCallback(() => fetchWalletSummary(), [])
+  const { data: walletSummary } = useQuery(readWallet, { enabled: active })
 
   /* ---- Unused E-PINs, to make the activation CTA honest ---------------- */
 
@@ -144,6 +154,9 @@ export default function Overview() {
             </DataList>
           </div>
         </Panel>
+
+        {/* ---- Earnings --------------------------------------------- */}
+        {active && <EarningsPanel summary={walletSummary} />}
 
         {/* ---- Referral link ---------------------------------------- */}
         <ReferralPanel memberCode={member?.member_code} active={active} />
@@ -262,6 +275,60 @@ function ActiveBanner({ member }) {
 /* -------------------------------------------------------------------------- */
 /* Pieces                                                                     */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * Two figures and a link, not a second wallet screen.
+ *
+ * The balance and this week's earnings are the two numbers a member opens the
+ * dashboard to see; everything that explains them lives on `/dashboard/wallet`
+ * and the link goes there. Rendering the matching cap and the carry-forward
+ * here as well would make the overview a worse copy of a page that already
+ * exists.
+ */
+function EarningsPanel({ summary }) {
+  const weekTotal = Number(summary?.week_referral ?? 0) + Number(summary?.week_matching ?? 0)
+
+  return (
+    <Panel>
+      <PanelHeader
+        title="Earnings"
+        hint="Credited the moment somebody in your team activates."
+        action={
+          <Link
+            to="/dashboard/wallet"
+            className="text-sm font-semibold text-sage-700 underline hover:text-sage-800"
+          >
+            Open wallet
+          </Link>
+        }
+      />
+
+      <div className="mt-5 grid gap-4 sm:grid-cols-2">
+        <div className="flex items-center gap-4 rounded-2xl border border-sage-200 bg-sage-50 px-5 py-5">
+          <WalletIcon className="size-8 shrink-0 text-sage-600" />
+          <div>
+            <p className="text-xs font-semibold tracking-[0.12em] text-sage-700 uppercase">
+              Wallet balance
+            </p>
+            <p className="mt-1 font-serif text-3xl text-ink">
+              {formatPrice(summary?.balance ?? 0)}
+            </p>
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-sand/80 bg-cream/60 px-5 py-5">
+          <p className="text-xs font-semibold tracking-[0.12em] text-muted uppercase">
+            This week&rsquo;s earnings
+          </p>
+          <p className="mt-1 font-serif text-3xl text-ink">{formatPrice(weekTotal)}</p>
+          <p className="mt-1 text-xs text-muted">
+            {summary?.week_pairs ?? 0} of {summary?.weekly_pair_cap ?? 0} pairs matched
+          </p>
+        </div>
+      </div>
+    </Panel>
+  )
+}
 
 function LegCount({ legend, value }) {
   return (

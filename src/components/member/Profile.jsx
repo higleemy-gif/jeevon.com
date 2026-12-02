@@ -62,9 +62,19 @@ const SECTIONS = [
   },
   {
     title: 'Bank details',
-    blurb: 'Needed before Phase 2 payouts. Nothing is ever withdrawn from this account.',
+    // No longer a future concern: the weekly payout run SKIPS a member whose
+    // account number or IFSC is missing, and their balance waits in the wallet
+    // until they fill these in. The blurb says so, because "needed before
+    // payouts" reads as optional and it is not.
+    blurb:
+      'Weekly payouts are transferred to this account. Without an account number and IFSC your balance stays in your wallet. Nothing is ever withdrawn from this account.',
     fields: [
       { name: 'bank_name', label: 'Bank name' },
+      // The name the BANK holds the account under, which is not always the
+      // member's own — a joint account, a spouse's account, a different
+      // spelling. A transfer keyed on the wrong holder name is one the bank
+      // bounces, so it is collected rather than assumed.
+      { name: 'bank_account_holder', label: 'Account holder name' },
       { name: 'bank_account', label: 'Account number', inputMode: 'numeric' },
       { name: 'bank_ifsc', label: 'IFSC', uppercase: true, placeholder: 'HDFC0001234', span: true },
     ],
