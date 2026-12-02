@@ -77,6 +77,7 @@ const MEMBER_COLUMNS = [
   'pincode',
   'pan',
   'bank_name',
+  'bank_account_holder',
   'bank_account',
   'bank_ifsc',
   'nominee_name',
@@ -188,16 +189,57 @@ export async function fetchMyPinHistory() {
 }
 
 /**
- * Phase 1's wallet is a real table with no writer. Reading it rather than
- * hard-coding a zero is the point: when Phase 2 starts writing commissions, this
- * page starts showing them with no change here.
+ * The member's own wallet statement, newest first, one page at a time.
+ *
+ * A direct select rather than an RPC, because `wallet_transactions_select_own`
+ * already confines the result to the caller's rows and there is nothing to join:
+ * `income_type` is what the page's type badge reads, and the `note` carries the
+ * sentence the database wrote at the time. Paged with `range()` and an exact
+ * count, because a member with a working business has hundreds of rows and the
+ * browser wants none of the ones it is not showing.
  */
-export async function fetchWalletTransactions() {
-  const { data, error } = await supabase
+export async function fetchWalletTransactions({ page = 0, pageSize = 25 } = {}) {
+  const from = page * pageSize
+  const { data, error, count } = await supabase
     .from('wallet_transactions')
-    .select('*')
+    .select(
+      'id, type, amount, note, income_type, pairs, week_start, payout_id, created_at',
+      { count: 'exact' },
+    )
     .order('created_at', { ascending: false })
-    .limit(50)
+    .range(from, from + pageSize - 1)
+
+  if (error) throw error
+  return { rows: data ?? [], total: count ?? 0 }
+}
+
+/**
+ * Everything the Wallet screen shows above the transactions table, in one row.
+ *
+ * One RPC rather than four selects: the balance, the weekly subtotals, the pair
+ * count against the cap and the unlock flag are all answers about the same
+ * instant, and fetching them separately is four chances for the page to show a
+ * balance from before a credit next to a pair count from after it.
+ */
+export async function fetchWalletSummary() {
+  return rpcRow('my_wallet_summary')
+}
+
+/**
+ * The member's own payout history.
+ *
+ * `payouts_select_own` restricts this to their rows, so no member id is passed.
+ * The amounts are the SNAPSHOT taken when the payout was created, which is the
+ * point of reading them from here rather than recomputing from `plan_settings`.
+ */
+export async function fetchMyPayouts() {
+  const { data, error } = await supabase
+    .from('payouts')
+    .select(
+      'id, week_start, week_end, gross, admin_charge, tds, net, status, reference, created_at, handled_at',
+    )
+    .order('week_start', { ascending: false })
+    .limit(52)
 
   if (error) throw error
   return data ?? []
@@ -467,6 +509,79 @@ export async function adminSetMemberStatus(memberCode, status) {
     p_status: status,
   })
 }
+
+/* -------------------------------------------------------------------------- */
+/* Admin income and payouts (Phase 2a)                                        */
+/* -------------------------------------------------------------------------- */
+
+/** The whole plan's state as one row: the Income screen's tiles. */
+export async function fetchIncomeSummary() {
+  return rpcRow('admin_income_summary')
+}
+
+/**
+ * The most recent wallet CREDITS across every member, for the Income screen.
+ *
+ * A direct select with an embedded member, the same shape `fetchAllPinRequests`
+ * uses: `wallet_transactions_select_admin` returns every row to an
+ * administrator and the FK `wallet_transactions.member_id -> members.id` drives
+ * the embed, so the console shows the Member ID rather than a uuid.
+ *
+ * Credits only. A debit on this screen is a payout, and payouts have their own
+ * page; mixing them here would make "income paid out this week" ambiguous.
+ */
+export async function fetchRecentIncome({ limit = 50 } = {}) {
+  const { data, error } = await supabase
+    .from('wallet_transactions')
+    .select(
+      'id, type, amount, note, income_type, pairs, week_start, created_at, ' +
+        'member:members!wallet_transactions_member_id_fkey(member_code, full_name)',
+    )
+    .eq('type', 'credit')
+    .order('created_at', { ascending: false })
+    .limit(limit)
+
+  if (error) throw error
+  return data ?? []
+}
+
+/**
+ * What the week's bank run would look like, before anything is written.
+ *
+ * `weekStart` must be a Monday as `YYYY-MM-DD`; the database refuses anything
+ * else with JV400 rather than quietly producing an overlapping window.
+ */
+export async function fetchPayoutPreview(weekStart) {
+  return rpc('admin_payout_preview', { p_week_start: weekStart })
+}
+
+/**
+ * Create the week's payouts. Writes the payout rows AND the wallet debits.
+ *
+ * Idempotent at the database — `UNIQUE (member_id, week_start)` plus an
+ * advisory lock — so a double click creates nothing the second time. Refused
+ * with JV401 while the week is still running.
+ */
+export async function createPayouts(weekStart) {
+  return rpcRow('admin_create_payouts', { p_week_start: weekStart })
+}
+
+/** The week's payout rows, or every week's when `weekStart` is null. */
+export async function fetchPayouts(weekStart = null) {
+  return rpc('admin_list_payouts', { p_week_start: weekStart })
+}
+
+/** Record that the bank transfers have been made, against one UTR. */
+export async function markPayoutsPaid(ids, reference) {
+  return rpcRow('admin_mark_payouts_paid', { p_ids: ids, p_reference: reference })
+}
+
+/** Call off a pending payout, crediting the gross back to the member's wallet. */
+export async function cancelPayout(id) {
+  return rpcRow('admin_cancel_payout', { p_id: id })
+}
+
+/* -------------------------------------------------------------------------- */
 
 /**
  * Permanently delete a member and their login.

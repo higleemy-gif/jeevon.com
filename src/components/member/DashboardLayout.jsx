@@ -66,7 +66,7 @@ const NAV = [
   { to: '/dashboard/pins', label: 'PIN wallet', icon: TicketIcon },
   { to: '/dashboard/tree', label: 'My tree', icon: TreeIcon },
   { to: '/dashboard/team', label: 'My team', icon: UsersIcon },
-  { to: '/dashboard/wallet', label: 'Earnings', icon: WalletIcon },
+  { to: '/dashboard/wallet', label: 'Wallet', icon: WalletIcon },
   { to: '/dashboard/profile', label: 'Profile', icon: UserIcon },
 ]
 

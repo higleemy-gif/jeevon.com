@@ -39,7 +39,7 @@ const SUPPORT_HINT = 'Please contact Jeevon support.'
  *
  * Grouped by the digit scheme the migration uses: `JV0xx` cross-cutting,
  * `JV10x` registration input, `JV1(1-4)x` invariant triggers, `JV2xx` E-PIN and
- * member state, `JV3xx` placement resolution.
+ * member state, `JV3xx` placement resolution, `JV4xx` weekly payouts.
  */
 export const MESSAGES = Object.freeze({
   /* ---- JV0xx — authorisation, rate limiting, account state ------------- */
@@ -114,6 +114,17 @@ export const MESSAGES = Object.freeze({
   JV301: `This account has no sponsor, so a placement cannot be resolved. ${SUPPORT_HINT}`,
   JV310: `We could not resolve a placement in this leg. ${SUPPORT_HINT}`,
   JV311: 'Another member took that position while we were placing you. Please try activating again.',
+
+  /* ---- JV4xx — the weekly payout run (Phase 2a) ------------------------ */
+  // All four are administrator-facing: they are raised by the `admin_*` payout
+  // functions and nothing a member can reach returns them. They are mapped here
+  // anyway, and worded as instructions rather than diagnoses, because the admin
+  // console renders them in the same panel every other error lands in.
+  JV400: 'A payout week starts on a Monday. Please pick the Monday of the week you mean.',
+  JV401:
+    'That week has not finished yet. Payouts can only be created once the week has closed on Sunday night.',
+  JV402: 'Only a pending payout can be cancelled.',
+  JV410: 'Select at least one pending payout and enter the bank reference (UTR).',
 
   /* ---- Standard SQLSTATEs, where Postgres already says the right thing -- */
   // 42501 is Decision 5's column-privilege denial: a member naming a column the

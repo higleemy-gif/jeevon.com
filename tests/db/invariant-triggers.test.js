@@ -215,7 +215,7 @@ describe('task 3.2 members invariant triggers', () => {
     expect(target.database).not.toBe('postgres')
   })
 
-  it('created all three triggers with the right timing and events', async () => {
+  it('created all three invariant triggers with the right timing and events', async () => {
     await withRollback(async (client) => {
       const { rows } = await client.query(
         `select t.tgname, pg_get_triggerdef(t.oid) as def
@@ -225,11 +225,20 @@ describe('task 3.2 members invariant triggers', () => {
       )
       const byName = Object.fromEntries(rows.map((r) => [r.tgname, r.def]))
 
-      expect(Object.keys(byName)).toEqual([
+      // The three INVARIANT triggers task 3.2 is about. Asserted as a subset
+      // rather than as the whole list, because `members` legitimately carries
+      // other triggers now: Phase 2a's `members_activation_business` fires
+      // AFTER UPDATE OF activated_at and is what credits the income engine. It
+      // guards nothing, so it is not this file's subject — but a list equality
+      // here would make every future AFTER trigger a failure of task 3.2, which
+      // is the wrong thing for this test to be sensitive to. Its own timing and
+      // WHEN clause are asserted in tests/db/wallet-income.test.js.
+      const invariantTriggers = [
         'members_immutable_columns',
         'members_no_placement_cycle',
         'members_require_consumed_pin',
-      ])
+      ]
+      expect(Object.keys(byName)).toEqual(expect.arrayContaining(invariantTriggers))
 
       // Immutability is an UPDATE-only question: there is no OLD row to compare
       // an INSERT against, which is why `register_member` can set `sponsor_id`
@@ -242,7 +251,7 @@ describe('task 3.2 members invariant triggers', () => {
       expect(byName.members_no_placement_cycle).toContain('BEFORE INSERT OR UPDATE ON public.members')
       expect(byName.members_require_consumed_pin).toContain('BEFORE INSERT OR UPDATE ON public.members')
 
-      for (const def of Object.values(byName)) expect(def).toContain('FOR EACH ROW')
+      for (const name of invariantTriggers) expect(byName[name]).toContain('FOR EACH ROW')
     })
   })
 

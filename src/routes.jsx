@@ -63,7 +63,7 @@ const Overview = lazy(() => import('./components/member/Overview'))
 const PinWallet = lazy(() => import('./components/member/PinWallet'))
 const TreeView = lazy(() => import('./components/member/TreeView'))
 const DirectReferrals = lazy(() => import('./components/member/DirectReferrals'))
-const WalletPlaceholder = lazy(() => import('./components/member/WalletPlaceholder'))
+const Wallet = lazy(() => import('./components/member/Wallet'))
 const Profile = lazy(() => import('./components/member/Profile'))
 
 /**
@@ -75,6 +75,8 @@ const MemberList = lazy(() => import('./components/admin/MemberList'))
 const PinStock = lazy(() => import('./components/admin/PinStock'))
 const RequestQueue = lazy(() => import('./components/admin/RequestQueue'))
 const NetworkTree = lazy(() => import('./components/admin/NetworkTree'))
+const IncomeOverview = lazy(() => import('./components/admin/IncomeOverview'))
+const Payouts = lazy(() => import('./components/admin/Payouts'))
 
 export default function AppRoutes() {
   return (
@@ -98,6 +100,8 @@ export default function AppRoutes() {
                   <Route path="tree" element={<NetworkTree />} />
                   <Route path="pins" element={<PinStock />} />
                   <Route path="requests" element={<RequestQueue />} />
+                  <Route path="income" element={<IncomeOverview />} />
+                  <Route path="payouts" element={<Payouts />} />
                   <Route path="*" element={<NotFound />} />
                 </Route>
               </Route>
@@ -129,7 +133,7 @@ export default function AppRoutes() {
                 <Route path="pins" element={<PinWallet />} />
                 <Route path="tree" element={<TreeView />} />
                 <Route path="team" element={<DirectReferrals />} />
-                <Route path="wallet" element={<WalletPlaceholder />} />
+                <Route path="wallet" element={<Wallet />} />
                 <Route path="profile" element={<Profile />} />
                 <Route path="*" element={<NotFound />} />
               </Route>
