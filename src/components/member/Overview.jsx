@@ -77,8 +77,29 @@ export default function Overview() {
         intro="Your Jeevon distributor account at a glance."
       />
 
+      {/*
+        ORDER MATTERS ON THIS PAGE, and it is the one layout decision here worth
+        defending.
+
+        Earnings comes first, above even the "you are active" banner. For an
+        ACTIVE member the banner is a fact they already know and will never act
+        on — it says the same thing every day — whereas the balance is the
+        reason they opened the dashboard at all. Putting the confirmation above
+        the number made a member scroll past the standing reassurance to reach
+        the thing that changes.
+
+        It is one column on mobile and the panel is outside the two-column grid
+        below, so Earnings is first on a phone as well as on a desktop rather
+        than only in the wide layout.
+
+        For an INACTIVE member there is no Earnings panel — `walletSummary` is
+        not even fetched — so the activation call to action is the first thing,
+        which is right: they have nothing to earn from yet and one thing to do.
+      */}
+      {active && <EarningsPanel summary={walletSummary} />}
+
       {status === 'inactive' && <ActivationBanner unusedCount={unusedCount} />}
-      {status === 'active' && <ActiveBanner member={member} />}
+      {status === 'active' && <ActiveBanner member={member} className="mt-6" />}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         {/* ---- Identity --------------------------------------------- */}
@@ -154,9 +175,6 @@ export default function Overview() {
             </DataList>
           </div>
         </Panel>
-
-        {/* ---- Earnings --------------------------------------------- */}
-        {active && <EarningsPanel summary={walletSummary} />}
 
         {/* ---- Referral link ---------------------------------------- */}
         <ReferralPanel memberCode={member?.member_code} active={active} />
@@ -252,10 +270,18 @@ function ActivationBanner({ unusedCount }) {
   )
 }
 
-/** The confirmation an active member sees in the banner's place. */
-function ActiveBanner({ member }) {
+/**
+ * The confirmation an active member sees in the banner's place.
+ *
+ * `className` so the caller owns the spacing: this banner sits directly under
+ * the Earnings panel for an active member and directly under the page header
+ * when it is the first thing on the page, and those need different top margins.
+ */
+function ActiveBanner({ member, className = '' }) {
   return (
-    <div className="rounded-[1.75rem] border border-sage-200 bg-sage-50 p-6 shadow-soft sm:p-7">
+    <div
+      className={`rounded-[1.75rem] border border-sage-200 bg-sage-50 p-6 shadow-soft sm:p-7 ${className}`}
+    >
       <div className="flex flex-wrap items-start gap-4">
         <CheckCircleIcon className="mt-1 size-6 shrink-0 text-sage-600" />
         <div className="min-w-0 flex-1">

@@ -8,19 +8,82 @@ it is serving on the real domain. Do not stop at "committed".
 
 ## How this project deploys
 
-`jeevon.shop` and `www.jeevon.shop` are served by a Cloudflare Worker
-(`wrangler.jsonc`, Worker name `jeevon-com`) that serves `./dist` and proxies
-the Supabase paths. Cloudflare **Workers Builds** watches the GitHub repo
-`higleemy-gif/jeevon.com` and deploys the **`main`** branch to production.
+There are **two Cloudflare Workers serving the same build** on two origins:
 
-Consequences:
+| Worker | Origins | Config |
+| --- | --- | --- |
+| `jeevon-com` | `jeevon.shop`, `www.jeevon.shop` | `wrangler.jsonc` |
+| `jeevon-admin` | `admin.jeevon.shop` | `wrangler.admin.jsonc` |
 
-- **`main` is production.** A push to any other branch gets a preview build at
-  most; it never reaches `jeevon.shop`.
-- There is no GitHub Actions workflow. The deploy is Cloudflare's Git
-  integration, so a push to `main` is what triggers it.
-- `npm run deploy` (`vite build && wrangler deploy`) is the manual fallback if
-  the Git integration is not firing.
+Both serve `./dist` and reverse-proxy the Supabase paths. It is one build:
+`src/config/appRole.js` decides member versus admin **from the hostname at
+runtime**, so there is no separate admin build and `VITE_APP_ROLE` must stay
+unset in CI.
+
+**A push to `main` deploys both, via `.github/workflows/deploy.yml`.** The
+workflow runs `npm ci`, builds once, then runs `wrangler deploy` twice — once
+with the default config and once with `--config wrangler.admin.jsonc` — and
+finally re-fetches both origins to confirm they are serving the bundle that run
+produced.
+
+- **`main` is production.** A push to any other branch deploys nothing at all.
+- `npm run deploy` and `npm run deploy:admin` remain the manual fallback. If you
+  use them, you are deploying your WORKING TREE, not `main` — check
+  `git status` first.
+
+### Why not Cloudflare Workers Builds
+
+It was configured for `jeevon-com` and never deployed anything;
+`wrangler deployments list` showed every deployment of both Workers, for their
+whole history, authored by a human from the CLI and none from a Git trigger.
+
+The structural reason not to go back to it: Workers Builds attaches one build
+configuration to one Worker, and its deploy step runs `wrangler deploy` with the
+default config file. There is no way to make it also run
+`--config wrangler.admin.jsonc`. So even a correctly wired integration keeps at
+most ONE of the two origins current, and `admin.jeevon.shop` silently drifts
+behind `main` — which is what had happened.
+
+If the dashboard integration is still connected, **disconnect it**
+(Workers & Pages → `jeevon-com` → Settings → Build), or the two deploy paths
+will race and the loser's build wins at random.
+
+### The secrets the workflow needs
+
+Repository secrets, under **Settings → Secrets and variables → Actions**:
+
+| Secret | What it is |
+| --- | --- |
+| `CLOUDFLARE_API_TOKEN` | API token, "Edit Cloudflare Workers" template |
+| `CLOUDFLARE_ACCOUNT_ID` | the account the two Workers live in |
+| `VITE_SUPABASE_ANON_KEY` | **inlined into the bundle at build time** |
+| `VITE_SUPABASE_URL` | optional; only used outside the browser |
+
+`VITE_SUPABASE_ANON_KEY` is the one that bites. `src/lib/supabase.js` takes its
+URL from `window.location.origin` at runtime, so the URL is not needed in the
+browser — but the anon key is read through `import.meta.env` and is baked in
+when Vite builds. Omit it and `isSupabaseConfigured` is false, `supabase` is
+`null`, and every signed-in screen is dead **while the build and the deploy both
+report success**. The workflow therefore checks for it twice: once on the inputs
+before building, and once on the built bundle before publishing.
+
+The anon key is public by design (it ships in the client bundle; the real
+protection is the RLS policies). It lives in a secret so it is not committed and
+stays rotatable.
+
+### What the workflow deliberately does not do
+
+It does not run the tests. `tests/dom/landing-page.test.jsx` and
+`tests/dom/app-shell.test.jsx` have **13 pre-existing failures on `main`** —
+the order form and the Join Now buttons were removed without updating those
+tests and their snapshot, and the fixes live only on `phone-auth`. Gating the
+deploy on `npm run test` today would block every deploy. The `db` project could
+not run in CI anyway: it needs a reachable Postgres and
+`ALLOW_DESTRUCTIVE_DB_TESTS`.
+
+Run the suite locally before pushing, and compare against that baseline rather
+than expecting green. Once those stale tests are fixed, add
+`npm run test:unit` to the workflow between build and deploy.
 
 ## The branch trap
 
@@ -44,17 +107,37 @@ Instead:
 
 ## Verifying it is actually live
 
-A green build is not evidence the site updated. Check the real domain:
+A green build is not evidence the site updated. Check **both** real domains:
 
 ```powershell
-# Does the asset exist and is it the right size?
-curl.exe -s -o NUL -w "%{http_code} %{content_type} %{size_download}\n" https://jeevon.shop/<path>
+# Which JS bundle is the page loading?
+curl.exe -s https://jeevon.shop/       | Select-String -Pattern 'assets/index-[^"]+\.js'
+curl.exe -s https://admin.jeevon.shop/ | Select-String -Pattern 'assets/index-[^"]+\.js'
 
-# Which JS bundle is the page loading, and does it contain the new code?
-curl.exe -s https://jeevon.shop/ | Select-String -Pattern 'assets/index-[^"]+\.js'
+# Does it contain the new code?
 curl.exe -s https://jeevon.shop/assets/index-<hash>.js -o "$env:TEMP\b.js"
 Select-String -Path "$env:TEMP\b.js" -Pattern '<some new string>'
 ```
+
+**A 200 proves nothing on its own.** `not_found_handling:
+"single-page-application"` means an asset that does NOT exist is answered with
+`index.html` — HTTP 200, about 2.3 kB. Always check the size too: the real entry
+bundle is hundreds of kilobytes. This is what made a failed deploy look like a
+successful one.
+
+Two more traps worth knowing, both of which cost real time once:
+
+- **The CSS hash can match while the JS is stale.** This codebase introduces no
+  new Tailwind classes for most features, so `index-*.css` is often byte
+  identical between builds. A matching CSS hash is not evidence of anything.
+- **A string can be missing from `index-*.js` and still be deployed.** Shared
+  modules are split into their own chunks — `my_wallet_summary` lives in
+  `assets/api-*.js`, not in the entry bundle. Check which local chunk holds the
+  string before searching for it on the live site:
+
+  ```powershell
+  Select-String -Path "dist/assets/*.js" -Pattern '<some new string>' -SimpleMatch
+  ```
 
 If the strings are live but the user cannot see the change, it is their browser
 holding the previous HTML, which points at the old hashed bundle. A hard reload

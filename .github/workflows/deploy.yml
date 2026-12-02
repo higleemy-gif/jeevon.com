@@ -1,0 +1,178 @@
+# Deploy both Jeevon sites on every push to `main`.
+#
+# WHY THIS EXISTS RATHER THAN CLOUDFLARE'S GIT INTEGRATION.
+#
+# This project deploys the SAME build to TWO Workers on two origins:
+#
+#   jeevon-com    -> jeevon.shop, www.jeevon.shop   (wrangler.jsonc)
+#   jeevon-admin  -> admin.jeevon.shop              (wrangler.admin.jsonc)
+#
+# Cloudflare Workers Builds attaches one build configuration to one Worker, and
+# its deploy step runs `wrangler deploy` with the DEFAULT config file. It has no
+# way to also run `wrangler deploy --config wrangler.admin.jsonc`. So even a
+# correctly connected Git integration could only ever keep one of the two
+# origins up to date, and `admin.jeevon.shop` would drift behind `main`
+# indefinitely — which is exactly what had happened.
+#
+# A workflow in the repo fixes that and buys three other things: the deploy
+# process is version-controlled and reviewable instead of being invisible
+# dashboard state, the build happens ONCE and the identical `dist/` goes to both
+# origins (which is what wrangler.admin.jsonc describes as the intent), and the
+# build-time environment is named explicitly below instead of being settings
+# nobody can diff.
+#
+# ── REQUIRED REPOSITORY SECRETS ──────────────────────────────────────────────
+#
+#   CLOUDFLARE_API_TOKEN     Cloudflare API token, "Edit Cloudflare Workers"
+#   CLOUDFLARE_ACCOUNT_ID    the account the two Workers live in
+#   VITE_SUPABASE_ANON_KEY   baked into the bundle at build time (see below)
+#
+# ── OPTIONAL ─────────────────────────────────────────────────────────────────
+#
+#   VITE_SUPABASE_URL        only used outside the browser; the deployed app
+#                            talks to its own origin and the Worker proxies on
+#                            to Supabase. Set it for parity with local builds.
+#
+# WHY THE ANON KEY IS REQUIRED AND NOT OPTIONAL. `src/lib/supabase.js` derives
+# its URL from `window.location.origin` at runtime, so the URL is not needed in
+# the browser — but the anon key is read from `import.meta.env` and is therefore
+# INLINED AT BUILD TIME. Without it, `isSupabaseConfigured` is false, the client
+# is `null`, and every signed-in screen degrades to an unconfigured app. That
+# failure is completely silent: the build succeeds, the deploy succeeds, and the
+# dashboard is dead. The guard in the "verify" step below is there to turn that
+# into a loud failure before anything is published. It is the most valuable step
+# in this file.
+#
+# The anon key is public by design — it ships in the client bundle and the real
+# protection is the RLS policies in supabase/migrations/. It lives in a secret
+# anyway so it is not committed, which keeps it rotatable.
+
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  # So a failed or skipped deploy can be re-run from the Actions tab without
+  # inventing an empty commit.
+  workflow_dispatch:
+
+# One deploy at a time. Two pushes in quick succession would otherwise race and
+# the older build could land last. `cancel-in-progress: false` because a deploy
+# that is already uploading should finish rather than leave a half-published
+# Worker.
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    # The deploy needs no write access to the repository itself.
+    permissions:
+      contents: read
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Follows .nvmrc, so CI and a developer's machine cannot disagree
+          # about the Node version that produced a bundle.
+          node-version-file: .nvmrc
+          cache: npm
+
+      # Fail BEFORE building or publishing anything if the build environment is
+      # incomplete. Without this the job would go green and silently deploy a
+      # bundle whose Supabase client is null.
+      - name: Verify the required secrets are present
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          missing=""
+          [ -n "$CLOUDFLARE_API_TOKEN" ]  || missing="$missing CLOUDFLARE_API_TOKEN"
+          [ -n "$CLOUDFLARE_ACCOUNT_ID" ] || missing="$missing CLOUDFLARE_ACCOUNT_ID"
+          [ -n "$VITE_SUPABASE_ANON_KEY" ] || missing="$missing VITE_SUPABASE_ANON_KEY"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secret(s):$missing"
+            echo "Add them under Settings -> Secrets and variables -> Actions -> Repository secrets."
+            echo "See the header of .github/workflows/deploy.yml for what each one is."
+            exit 1
+          fi
+          echo "All required secrets are present."
+
+      - run: npm ci
+
+      # Built ONCE. Both Workers publish this same `dist/`, which is what makes
+      # the two origins genuinely the same app — `src/config/appRole.js` decides
+      # member vs admin from the hostname at runtime, so there is deliberately
+      # no VITE_APP_ROLE here. Setting it would pin one build to one role and
+      # break the other origin.
+      - name: Build
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: npm run build
+
+      # A second guard, on the artefact rather than the inputs: prove the key
+      # actually reached the bundle. A typo'd secret name would pass the check
+      # above and still produce a dead app.
+      - name: Verify the bundle is configured
+        env:
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if ! grep -rqF "$VITE_SUPABASE_ANON_KEY" dist/assets; then
+            echo "::error::The Supabase anon key is not in the built bundle. Refusing to deploy."
+            exit 1
+          fi
+          echo "The built bundle carries the Supabase anon key."
+
+      # `npx wrangler` uses the version pinned in package.json (devDependencies),
+      # so CI deploys with exactly the wrangler a developer has locally. A
+      # floating action-provided version is how CI and local start to disagree.
+      - name: Deploy the member site (jeevon.shop)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+
+      - name: Deploy the admin console (admin.jeevon.shop)
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --config wrangler.admin.jsonc
+
+      # Confirms the ORIGINS are serving the build this run produced, not that a
+      # deploy command exited zero. The two are different claims, and only the
+      # first one is the thing anybody cares about.
+      - name: Confirm both origins serve this build
+        run: |
+          bundle=$(grep -o 'assets/index-[^"]*\.js' dist/index.html | head -1)
+          echo "This build's entry bundle: $bundle"
+
+          fail=0
+          for host in https://jeevon.shop https://admin.jeevon.shop; do
+            for attempt in 1 2 3 4 5 6; do
+              read -r code size <<<"$(curl -s -o /dev/null -w '%{http_code} %{size_download}' "$host/$bundle")"
+              code=${code:-000}
+              size=${size:-0}
+              # The Worker answers an unknown path with the SPA fallback, so a
+              # 200 alone proves nothing: a missing bundle also returns 200,
+              # with index.html's couple of kilobytes. Size is what tells them
+              # apart.
+              if [ "$code" = "200" ] && [ "$size" -gt 50000 ]; then
+                echo "OK  $host is serving $bundle ($size bytes)"
+                break
+              fi
+              if [ "$attempt" = "6" ]; then
+                echo "::error::$host is not serving $bundle (HTTP $code, $size bytes)"
+                fail=1
+                break
+              fi
+              echo "... $host not updated yet (HTTP $code, $size bytes), retrying"
+              sleep 10
+            done
+          done
+          exit $fail
