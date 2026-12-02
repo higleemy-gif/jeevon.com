@@ -520,6 +520,28 @@ export async function fetchIncomeSummary() {
 }
 
 /**
+ * Activations whose income the engine failed to credit.
+ *
+ * Unresolved by default: an unresolved row is a member who is owed money and
+ * has not been paid it, which is the only thing on this list worth acting on.
+ */
+export async function fetchIncomeErrors({ includeResolved = false } = {}) {
+  return rpc('admin_list_income_errors', { p_include_resolved: includeResolved })
+}
+
+/**
+ * Run the income engine again for one member's activation.
+ *
+ * Safe to press twice: the database refuses a retry when no unresolved error
+ * remains (JV411), and skips the engine entirely if a credit for that
+ * activation already exists. It raises if the engine fails again, which leaves
+ * the error unresolved rather than marking a broken row as fixed.
+ */
+export async function retryActivationIncome(memberId) {
+  return rpcRow('admin_retry_activation_income', { p_member_id: memberId })
+}
+
+/**
  * The most recent wallet CREDITS across every member, for the Income screen.
  *
  * A direct select with an embedded member, the same shape `fetchAllPinRequests`

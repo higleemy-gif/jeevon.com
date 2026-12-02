@@ -885,6 +885,374 @@ describe('Phase 2a — wallet, referral, matching, payouts', () => {
   })
 
   /* ======================================================================== */
+  /* Engine failures, and the retry                                           */
+  /* ======================================================================== */
+
+  describe('income engine errors and the retry', () => {
+    /**
+     * Breaks the engine for real, from the outside.
+     *
+     * A CHECK constraint that `member_business`'s own defaults violate, so the
+     * engine's first `insert into member_business` raises 23514. This is the
+     * closest thing to a broken engine that can be arranged without shipping
+     * one, and it breaks it at the right place: mid-walk, AFTER the referral
+     * credit has been written, which is what makes the all-or-nothing
+     * assertion below meaningful rather than trivially true.
+     *
+     * `alter table` is transactional, so the constraint goes away with the
+     * rollback along with everything else.
+     */
+    async function breakEngine(client) {
+      await client.query(
+        `alter table public.member_business
+           add constraint jv_test_force_failure check (pairs_total < 0)`,
+      )
+    }
+
+    async function fixEngine(client) {
+      await client.query(
+        `alter table public.member_business drop constraint jv_test_force_failure`,
+      )
+    }
+
+    /** Every error row for a member, newest first. */
+    async function errorsFor(client, memberId) {
+      const { rows } = await client.query(
+        `select id, error, created_at, resolved_at, resolved_by
+           from public.income_engine_errors
+          where member_id = $1
+          order by created_at desc`,
+        [memberId],
+      )
+      return rows
+    }
+
+    it('records the failure, keeps the activation, and writes nothing by halves', async () => {
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        await breakEngine(client)
+
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        // `sponsor` is the first activation under the root, so its own walk
+        // touches only the root and never reaches member_business. The second
+        // activation is the one that trips the constraint.
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+
+        // THE ACTIVATION SURVIVED. This is the whole reason the trigger
+        // swallows the error: the member spent a real E-PIN.
+        const { rows: member } = await client.query(
+          `select status, activated_at, placement_parent_id, leg
+             from public.members where id = $1`,
+          [joiner],
+        )
+        expect(member[0].status).toBe('active')
+        expect(member[0].activated_at).toBeTruthy()
+        expect(member[0].placement_parent_id).toBe(sponsor)
+
+        // And the failure was RECORDED, not only logged to a file nobody reads.
+        const errors = await errorsFor(client, joiner)
+        expect(errors).toHaveLength(1)
+        expect(errors[0].resolved_at).toBeNull()
+        // The message carries the SQLSTATE, which is the part that does not
+        // move between PostgreSQL releases.
+        expect(errors[0].error).toContain('23514')
+        expect(errors[0].error).toContain('jv_test_force_failure')
+
+        // NOTHING WAS HALF-WRITTEN. The referral credit is inserted before the
+        // walk, so if the exception block were not a subtransaction this row
+        // would have survived — and the retry would then double-pay it.
+        expect(await wallet(client, sponsor)).toHaveLength(0)
+        expect(await business(client, sponsor)).toBeNull()
+      })
+    })
+
+    it('credits the income and resolves the error when retried', async () => {
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        const settings = await plan(client)
+        const adminUid = await newAdmin(client)
+
+        await breakEngine(client)
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+        expect(await errorsFor(client, joiner)).toHaveLength(1)
+
+        // Whatever the cause was, it is fixed.
+        await fixEngine(client)
+
+        await impersonate(client, adminUid)
+        const { rows } = await client.query(
+          `select member_code, credited, already_credited, errors_resolved
+             from public.admin_retry_activation_income($1)`,
+          [joiner],
+        )
+        await impersonateNobody(client)
+
+        expect(rows[0]).toMatchObject({
+          credited: true,
+          already_credited: false,
+          errors_resolved: 1,
+        })
+
+        // The referral finally landed, for the right amount and from the right
+        // activation.
+        const credits = (await wallet(client, sponsor)).filter((r) => r.income_type === 'referral')
+        expect(credits).toHaveLength(1)
+        expect(credits[0].amount).toBe(Number(settings.referral_amount))
+        expect(credits[0].source_member_id).toBe(joiner)
+
+        // The ancestor's counts moved too — a retry is the whole engine, not
+        // just the credit.
+        expect(await business(client, sponsor)).toMatchObject({ left_count: 1, left_carry: 1 })
+
+        // And the error is closed, naming who closed it.
+        const errors = await errorsFor(client, joiner)
+        expect(errors[0].resolved_at).toBeTruthy()
+        expect(errors[0].resolved_by).toBe(adminUid)
+      })
+    })
+
+    it('refuses a second retry rather than running the engine twice (JV411)', async () => {
+      // The property that makes the button safe to press twice, and the one
+      // that matters most: a second run would add another referral credit AND
+      // increment every ancestor's leg a second time.
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        const adminUid = await newAdmin(client)
+
+        await breakEngine(client)
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+        await fixEngine(client)
+
+        await impersonate(client, adminUid)
+        await client.query(`select * from public.admin_retry_activation_income($1)`, [joiner])
+
+        const afterFirst = await wallet(client, sponsor)
+        const businessAfterFirst = await business(client, sponsor)
+
+        const refused = await attempt(client, () =>
+          client.query(`select * from public.admin_retry_activation_income($1)`, [joiner]),
+        )
+        await impersonateNobody(client)
+
+        expect(refused.ok).toBe(false)
+        expect(refused.error.code).toBe('JV411')
+
+        // Nothing moved.
+        expect(await wallet(client, sponsor)).toEqual(afterFirst)
+        expect(await business(client, sponsor)).toEqual(businessAfterFirst)
+      })
+    })
+
+    it('resolves without re-running when the credit already exists', async () => {
+      // A stale error row left behind by a run that actually succeeded. The
+      // engine must NOT be re-run — the credit is already there — but the row
+      // must still be closed so it stops demanding attention.
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        const adminUid = await newAdmin(client)
+
+        // A completely normal, successful activation.
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+
+        const walletBefore = await wallet(client, sponsor)
+        const businessBefore = await business(client, sponsor)
+        expect(walletBefore).toHaveLength(1)
+
+        // Now fabricate the stale error row.
+        await client.query(
+          `insert into public.income_engine_errors (member_id, error)
+           values ($1, 'stale row from a run that in fact succeeded [XX000]')`,
+          [joiner],
+        )
+
+        await impersonate(client, adminUid)
+        const { rows } = await client.query(
+          `select credited, already_credited, errors_resolved
+             from public.admin_retry_activation_income($1)`,
+          [joiner],
+        )
+        await impersonateNobody(client)
+
+        expect(rows[0]).toMatchObject({
+          credited: false,
+          already_credited: true,
+          errors_resolved: 1,
+        })
+
+        // NOT DOUBLE-CREDITED, and the counts were not incremented again.
+        expect(await wallet(client, sponsor)).toEqual(walletBefore)
+        expect(await business(client, sponsor)).toEqual(businessBefore)
+        expect((await errorsFor(client, joiner))[0].resolved_at).toBeTruthy()
+      })
+    })
+
+    it('refuses a retry for a member with no error and for one never activated', async () => {
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        const adminUid = await newAdmin(client)
+
+        const root = await newRoot(client)
+        const active = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const lead = await newLead(client, active)
+
+        await impersonate(client, adminUid)
+
+        // Activated, earning, but nothing ever failed for them.
+        const noError = await attempt(client, () =>
+          client.query(`select * from public.admin_retry_activation_income($1)`, [active]),
+        )
+        expect(noError.ok).toBe(false)
+        expect(noError.error.code).toBe('JV411')
+
+        // Never activated, so there is no activation to credit.
+        const notActivated = await attempt(client, () =>
+          client.query(`select * from public.admin_retry_activation_income($1)`, [lead]),
+        )
+        expect(notActivated.ok).toBe(false)
+        expect(notActivated.error.code).toBe('JV411')
+
+        // And a uuid that is nobody.
+        const nobody = await attempt(client, () =>
+          client.query(
+            `select * from public.admin_retry_activation_income(gen_random_uuid())`,
+          ),
+        )
+        expect(nobody.ok).toBe(false)
+        expect(nobody.error.code).toBe('JV411')
+
+        await impersonateNobody(client)
+      })
+    })
+
+    it('leaves the error unresolved when the retry fails again', async () => {
+      // The honest outcome. Marking a row resolved because somebody pressed a
+      // button would hide a member who is still owed money.
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        const adminUid = await newAdmin(client)
+
+        await breakEngine(client)
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+
+        // The cause is NOT fixed this time.
+        await impersonate(client, adminUid)
+        const refused = await attempt(client, () =>
+          client.query(`select * from public.admin_retry_activation_income($1)`, [joiner]),
+        )
+        await impersonateNobody(client)
+
+        expect(refused.ok).toBe(false)
+        expect(refused.error.code).toBe('23514')
+
+        // The whole call rolled back, so the row is still waiting.
+        const errors = await errorsFor(client, joiner)
+        expect(errors).toHaveLength(1)
+        expect(errors[0].resolved_at).toBeNull()
+        expect(await wallet(client, sponsor)).toHaveLength(0)
+      })
+    })
+
+    it('lists unresolved errors to an administrator and hides resolved ones', async () => {
+      await withRollback(async (client) => {
+        await installFixtures(client)
+        const adminUid = await newAdmin(client)
+
+        await breakEngine(client)
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+        await fixEngine(client)
+
+        await impersonate(client, adminUid)
+
+        const { rows: before } = await client.query(
+          `select member_id, member_code, error, resolved_at, activated_at
+             from public.admin_list_income_errors()`,
+        )
+        expect(before).toHaveLength(1)
+        expect(before[0].member_id).toBe(joiner)
+        // The member's code and activation time come back joined, so the Retry
+        // button has something to label itself with.
+        expect(before[0].member_code).toMatch(/^JEE\d{6}$/)
+        expect(before[0].activated_at).toBeTruthy()
+
+        await client.query(`select * from public.admin_retry_activation_income($1)`, [joiner])
+
+        // Resolved rows drop off the default list...
+        const { rows: after } = await client.query(
+          `select id from public.admin_list_income_errors()`,
+        )
+        expect(after).toHaveLength(0)
+
+        // ...but are still there for an audit.
+        const { rows: all } = await client.query(
+          `select id, resolved_at from public.admin_list_income_errors(true)`,
+        )
+        expect(all).toHaveLength(1)
+        expect(all[0].resolved_at).toBeTruthy()
+
+        await impersonateNobody(client)
+      })
+    })
+
+    it('gives a member session no way to read, write or retry', async () => {
+      await withRollback(async (client) => {
+        await installFixtures(client)
+
+        await breakEngine(client)
+        const root = await newRoot(client)
+        const sponsor = await joinAt(client, { sponsor: root, parent: root, leg: 'left' })
+        const joiner = await joinAt(client, { sponsor, parent: sponsor, leg: 'left' })
+        await fixEngine(client)
+
+        const uid = (await memberRow(client, sponsor)).auth_user_id
+        await impersonate(client, uid)
+        await client.query(`set local role authenticated`)
+
+        // The two admin RPCs refuse by privilege.
+        for (const sql of [
+          `select * from public.admin_list_income_errors()`,
+          `select * from public.admin_retry_activation_income('${joiner}'::uuid)`,
+        ]) {
+          const refused = await attempt(client, () => client.query(sql))
+          expect(refused.ok, sql).toBe(false)
+          expect(refused.error.code, sql).toBe('JV002')
+        }
+
+        // The table is readable in principle and returns NOTHING, because the
+        // only policy on it is `is_admin()`. A member must not be shown a
+        // stack trace about their own account.
+        const { rows } = await client.query(`select * from public.income_engine_errors`)
+        expect(rows).toHaveLength(0)
+
+        // And there is no write path at all.
+        for (const sql of [
+          `insert into public.income_engine_errors (member_id, error)
+             values ('${joiner}', 'forged')`,
+          `update public.income_engine_errors set resolved_at = now()`,
+          `delete from public.income_engine_errors`,
+        ]) {
+          const refused = await attempt(client, () => client.query(sql))
+          expect(refused.ok, sql).toBe(false)
+          expect(refused.error.code, sql).toBe('42501')
+        }
+
+        await client.query(`set local role none`)
+        await impersonateNobody(client)
+      })
+    })
+  })
+
+  /* ======================================================================== */
   /* The back-fill                                                            */
   /* ======================================================================== */
 
