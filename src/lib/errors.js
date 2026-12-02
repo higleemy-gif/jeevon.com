@@ -55,13 +55,21 @@ export const MESSAGES = Object.freeze({
   JV100: 'That Sponsor ID is not a valid active sponsor.',
   JV101: CHOOSE_A_LEG,
   JV102: EMAIL_TAKEN,
+  // JV103 and JV105 are raised by `register_member` inside the `auth.users`
+  // trigger, so like the four around them they normally reach the browser as
+  // GoTrue's `unexpected_failure`. The form's own pre-checks — the Placement ID
+  // lookup through `validate_placement`, and the PAN format rule — are what a
+  // real applicant hits instead. Mapped anyway, for the SQL tests and the log.
+  JV103: 'That Placement ID is not in your sponsor’s team. Check it with the person who referred you.',
   JV104: 'We could not issue a Member ID just now. Please try again.',
+  JV105: 'That PAN is already registered to a Jeevon member. Each member may hold only one ID per PAN.',
 
   /* ---- JV11x — one code per non-editable `members` column --------------- */
   // JV110 sponsor_id          JV114 activated_pin
   // JV111 placement_parent_id JV115 member_code
   // JV112 leg                 JV116 auth_user_id
   // JV113 status              JV117 email
+  //                           JV118 intended_placement_id
   JV110: 'That field cannot be changed from your account.',
   JV111: 'That field cannot be changed from your account.',
   JV112: 'That field cannot be changed from your account.',
@@ -70,6 +78,9 @@ export const MESSAGES = Object.freeze({
   JV115: 'That field cannot be changed from your account.',
   JV116: 'That field cannot be changed from your account.',
   JV117: 'That field cannot be changed from your account.',
+  // The placement request, once activation has resolved it into a real slot.
+  // Worded for the admin console, which is the only place it can be reached.
+  JV118: 'This member has already been placed, so the placement they asked for can no longer be changed.',
 
   /* ---- JV12x — the remaining invariant triggers ------------------------- */
   JV120: "An E-PIN's code and batch cannot be changed.",
@@ -148,7 +159,12 @@ export const MESSAGES = Object.freeze({
   /* ---- GoTrue ---------------------------------------------------------- */
   user_already_exists: EMAIL_TAKEN,
   email_exists: EMAIL_TAKEN,
-  invalid_credentials: 'Email address or password is incorrect.',
+  // Deliberately one message for every way a sign-in can fail: unknown Member
+  // ID, unknown email, wrong password. Telling them apart would turn the form
+  // into an account-enumeration oracle, and Member IDs are sequential — so
+  // "no such Member ID" would let anyone walk the range and learn who exists.
+  // The Worker's /api/login route returns this same code for all three.
+  invalid_credentials: 'That Member ID or email address and password do not match.',
   weak_password: 'Please choose a password of at least 8 characters.',
   over_request_rate_limit: 'Too many attempts just now. Please wait a minute and try again.',
   email_not_confirmed: 'Please confirm your email address before signing in.',

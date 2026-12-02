@@ -261,6 +261,28 @@ export async function activateWithPin(pinId) {
   return rpcRow('activate_member', { p_pin_id: pinId })
 }
 
+/**
+ * Check a Placement ID against a Sponsor ID, before the form is submitted.
+ *
+ * `validate_placement` is `SECURITY DEFINER` and granted to `anon`, which is
+ * what lets an unauthenticated visitor use it. It returns **one row or none**:
+ * an ineligible placement — unknown, outside the sponsor's team, not in the
+ * tree — is zero rows rather than an error, so the form cannot tell those apart
+ * and neither can anybody probing it.
+ *
+ * The row carries the member's name and which of their two slots are free, and
+ * nothing else. No id, no status, no email.
+ *
+ * Rate limited server-side on the same sliding window as the sponsor lookup,
+ * which is why the form calls this on blur rather than on every keystroke.
+ */
+export async function validatePlacement(sponsorCode, placementCode) {
+  return rpcRow('validate_placement', {
+    p_sponsor_code: sponsorCode,
+    p_placement_code: placementCode,
+  })
+}
+
 /** Hand E-PINs to another member by Member ID. All or nothing. */
 export async function transferPins(pinIds, recipientCode) {
   return rpcRow('transfer_pins', {

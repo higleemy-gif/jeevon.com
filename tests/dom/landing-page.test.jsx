@@ -1,16 +1,28 @@
 /**
  * Landing-page baseline guard — Requirement 2.2.
  *
- * R2.2 freezes the marketing landing page: when routing arrives (task 17.3) and
- * `Field`, `CONTROL_CLASSES`, `focusFirstError` and the `aria-live` status region
- * are lifted out of `OrderForm.jsx` into `src/components/form/` (task 17.4), the
- * rendered output and behaviour of `/` must not change. The design calls that
- * extraction "a pure move"; this file is the evidence.
+ * R2.2 freezes the marketing landing page: the rendered output and behaviour of
+ * `/` must not drift without somebody deciding that it should. The snapshot
+ * alone is a poor guard — a 2,000-line diff tells you something changed, not
+ * what broke — so the named assertions below pin the parts that matter, and the
+ * snapshot catches everything else.
  *
- * The snapshot alone is a poor guard — a 2,000-line diff tells you something
- * changed, not what broke. So the named assertions below pin the parts that the
- * extraction can plausibly break, and the snapshot catches everything else.
- * Task 17.5 re-runs this file unchanged.
+ * ── WHAT THIS FILE USED TO ASSERT, AND WHY IT DOES NOT ANY MORE ─────────────
+ *
+ * Most of this file was about the product ORDER FORM: its six controls, its
+ * label associations, its inline errors, its focus-first-error behaviour, and
+ * the product-card -> dropdown wiring. That form was deliberately taken off the
+ * home page, so `#order` no longer exists and none of those assertions had
+ * anything left to describe.
+ *
+ * `OrderForm.jsx` is still on disk and still correct; it is simply not mounted.
+ * If it is ever put back, the deleted assertions are in this file's git history
+ * and should come back with it. The accessibility wiring they protected now
+ * lives in `src/components/form/` and is exercised by the registration form
+ * instead, which is a much larger consumer of it.
+ *
+ * The three "Join Now" calls to action were removed in the same pass, so the
+ * header's only route link is now Sign in.
  */
 
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -32,31 +44,16 @@ import { isSupabaseConfigured } from '../../src/lib/supabase'
 // change and this test should be the thing that says so.
 const UNIT_PRICE_LABEL = '₹2,999'
 
-// The four in-page anchor targets R2.2 names explicitly. The header's primary
-// "Join Now" call to action and the hero's now route to the MLM registration
-// page (`/register`) rather than scrolling to the product order form — a
-// deliberate change: "Join Now" means join the distributor network, and the
-// product order form keeps its own submit button.
-const ANCHOR_IDS = ['products', 'about', 'order', 'contact']
+// The four in-page anchor targets. `order` was replaced by `team` when the order
+// form came off the page and the team section went on.
+const ANCHOR_IDS = ['products', 'about', 'team', 'contact']
 
-// Field name -> visible label, in the DOM order the form declares them. The
-// order matters: `focusFirstError` walks it to decide where focus lands.
-const FORM_FIELDS = [
-  { name: 'fullName', label: 'Full name', role: 'textbox' },
-  { name: 'phone', label: 'Phone number', role: 'textbox' },
-  { name: 'address', label: 'Delivery address', role: 'textbox' },
-  { name: 'productName', label: 'Product', role: 'combobox' },
-  { name: 'quantity', label: 'Quantity', role: 'spinbutton' },
+// The people on the team section, in display order, with their titles.
+const TEAM = [
+  { name: 'Rajesh Bidika', role: 'CEO' },
+  { name: 'Lingaraj Sikha', role: 'Management Head' },
+  { name: 'Naik Takri', role: 'Advisor' },
 ]
-
-// Submitting an empty form leaves quantity alone — it defaults to '1', which is
-// valid — so exactly these four fields report an error.
-const EMPTY_SUBMIT_ERRORS = {
-  fullName: 'Please enter your full name.',
-  phone: 'Please enter a phone number so we can confirm your order.',
-  address: 'Please enter the delivery address.',
-  productName: 'Please choose a product.',
-}
 
 /**
  * Mount the landing page and wait for the catalogue to settle.
@@ -67,9 +64,9 @@ const EMPTY_SUBMIT_ERRORS = {
  * asserting anything.
  */
 async function renderLandingPage() {
-  // `App` now contains `<Link>`s (the header and hero "Join Now" CTAs point at
-  // `/register`), so it must mount inside a router. `MemoryRouter` keeps the
-  // test hermetic — no history, no URL — while giving those links their context.
+  // `App` contains `<Link>`s (the header's Sign in), so it must mount inside a
+  // router. `MemoryRouter` keeps the test hermetic — no history, no URL — while
+  // giving those links their context.
   const view = render(
     <MemoryRouter>
       <App />
@@ -81,11 +78,6 @@ async function renderLandingPage() {
   })
 
   return view
-}
-
-/** The order form's `<form>`, scoped so product-grid buttons never match. */
-function orderForm() {
-  return document.querySelector('#order form')
 }
 
 describe('landing page (R2.2 baseline)', () => {
@@ -117,9 +109,9 @@ describe('landing page (R2.2 baseline)', () => {
 
     // The settled, revealed, untouched page: catalogue loaded, every `Reveal`
     // at data-revealed="true" (the stubbed IntersectionObserver reports each
-    // element as visible), order form empty, no product selected. Not the
-    // loading state, and not any post-interaction state — those are asserted
-    // behaviourally below, where a failure can name itself.
+    // element as visible), no product selected. Not the loading state, and not
+    // any post-interaction state — those are asserted behaviourally below,
+    // where a failure can name itself.
     expect(container).toMatchSnapshot()
   })
 
@@ -131,11 +123,21 @@ describe('landing page (R2.2 baseline)', () => {
     const { container } = await renderLandingPage()
 
     for (const id of ANCHOR_IDS) {
-      expect(container.querySelector(`#${id}`)).not.toBeNull()
+      expect(container.querySelector(`#${id}`), `no #${id} section`).not.toBeNull()
     }
   })
 
-  it('points the header navigation at the three section anchors plus join/sign-in', async () => {
+  it('has no link pointing at the removed order section', async () => {
+    const { container } = await renderLandingPage()
+
+    // The footer's "Place an order" link pointed at `#order`. Both are gone, and
+    // a nav link to a missing id is a click that silently does nothing — which
+    // is exactly the kind of breakage a visitor never reports.
+    expect(container.querySelector('#order')).toBeNull()
+    expect([...container.querySelectorAll('a[href="#order"]')]).toHaveLength(0)
+  })
+
+  it('points the header navigation at the three section anchors plus sign-in', async () => {
     await renderLandingPage()
 
     const header = document.querySelector('header')
@@ -144,137 +146,37 @@ describe('landing page (R2.2 baseline)', () => {
     )
 
     // Two navs — desktop and the mobile panel — so each link appears twice. The
-    // three section anchors stay as in-page hash links; "Join Now" now routes
-    // to /register and a new "Sign in" link routes to /login.
-    expect(new Set(hrefs)).toEqual(
-      new Set(['#products', '#about', '#contact', '/register', '/login']),
-    )
-    expect(hrefs).toHaveLength(10)
+    // three section anchors stay as in-page hash links; Sign in routes to
+    // /login. There is no "Join Now" any more.
+    expect(new Set(hrefs)).toEqual(new Set(['#products', '#about', '#contact', '/login']))
+    expect(hrefs).toHaveLength(8)
   })
 
   /* ------------------------------------------------------------------ */
-  /* 2. The order form's controls                                       */
+  /* 2. No order form, and no "Join Now"                                */
   /* ------------------------------------------------------------------ */
 
-  it('exposes the six order-form controls by role and accessible name', async () => {
-    await renderLandingPage()
-    const form = within(orderForm())
+  it('renders no form at all on the landing page', async () => {
+    const { container } = await renderLandingPage()
 
-    for (const field of FORM_FIELDS) {
-      const control = form.getByRole(field.role, { name: field.label })
-      expect(control).toHaveAttribute('name', field.name)
-    }
-
-    expect(form.getByRole('button', { name: 'Join Now' })).toHaveAttribute('type', 'submit')
+    // The order form was the only `<form>` on `/`. Asserted as absent so a
+    // later change cannot quietly reintroduce it, and so the removal is
+    // documented by a test rather than only by a commit message.
+    expect([...container.querySelectorAll('form')]).toHaveLength(0)
+    expect(container.querySelector('[name="fullName"]')).toBeNull()
+    expect(container.querySelector('[name="productName"]')).toBeNull()
   })
 
-  it('does not collect an email address or order notes', async () => {
-    await renderLandingPage()
-    const form = orderForm()
-
-    // Both were deliberately removed from the form. Asserted as absent so a
-    // later change cannot quietly reintroduce them — the `orders` table's
-    // `email` and `notes` columns are expected to stay NULL.
-    expect(form.querySelector('[name="email"]')).toBeNull()
-    expect(form.querySelector('[name="notes"]')).toBeNull()
-    expect(form.querySelector('input[type="email"]')).toBeNull()
-    expect(within(form).queryByRole('textbox', { name: /email/i })).toBeNull()
-    expect(within(form).queryByRole('textbox', { name: /notes/i })).toBeNull()
-  })
-
-  /* ------------------------------------------------------------------ */
-  /* 3. The accessibility wiring the Field extraction risks breaking     */
-  /* ------------------------------------------------------------------ */
-
-  it('associates every label with its control', async () => {
-    await renderLandingPage()
-    const form = orderForm()
-
-    for (const field of FORM_FIELDS) {
-      const control = form.querySelector(`[name="${field.name}"]`)
-      const label = form.querySelector(`label[for="${control.id}"]`)
-
-      expect(control.id).toBeTruthy()
-      expect(label).not.toBeNull()
-      // The `*` marker inside the label is aria-hidden, so it must not leak
-      // into the accessible name.
-      expect(control).toHaveAccessibleName(field.label)
-    }
-  })
-
-  it('wires inline errors to their controls and focuses the first invalid field', async () => {
-    const user = userEvent.setup()
-    await renderLandingPage()
-    const form = orderForm()
-
-    await user.click(within(form).getByRole('button', { name: 'Join Now' }))
-
-    for (const [name, message] of Object.entries(EMPTY_SUBMIT_ERRORS)) {
-      const control = form.querySelector(`[name="${name}"]`)
-
-      expect(control).toHaveAttribute('aria-invalid', 'true')
-
-      const errorId = control.getAttribute('aria-describedby')
-      expect(errorId).toBe(`${control.id}-error`)
-
-      const error = form.querySelector(`#${CSS.escape(errorId)}`)
-      expect(error).not.toBeNull()
-      expect(error).toHaveTextContent(message)
-      expect(control).toHaveAccessibleDescription(message)
-    }
-
-    // Quantity defaults to a valid '1', so it must stay clean.
-    const quantity = form.querySelector('[name="quantity"]')
-    expect(quantity).toHaveAttribute('aria-invalid', 'false')
-    expect(form.querySelector(`#${CSS.escape(quantity.id)}-error`)).toBeNull()
-
-    // Keyboard users must land on the first field that needs fixing.
-    expect(form.querySelector('[name="fullName"]')).toHaveFocus()
-  })
-
-  /* ------------------------------------------------------------------ */
-  /* 4. Product card -> order form                                      */
-  /* ------------------------------------------------------------------ */
-
-  it('selects a product in the order form when its card is ordered', async () => {
-    const user = userEvent.setup()
+  it('offers no "Join Now" call to action anywhere', async () => {
     await renderLandingPage()
 
-    const product = FALLBACK_PRODUCTS[2]
-    const card = screen
-      .getAllByRole('article')
-      .find((article) => within(article).queryByRole('heading', { name: product.name }))
-
-    await user.click(
-      within(card).getByRole('button', {
-        name: `Order ${product.name} — select it in the order form`,
-      }),
-    )
-
-    // The dropdown now holds that product...
-    const select = within(orderForm()).getByRole('combobox', { name: 'Product' })
-    expect(select).toHaveValue(product.name)
-
-    // ...the card shows its selected state twice over — the corner badge and
-    // the button label...
-    expect(within(card).getAllByText('Selected')).toHaveLength(2)
-    expect(
-      within(card).getByRole('button', {
-        name: `Order ${product.name} — select it in the order form`,
-      }),
-    ).toHaveTextContent('Selected')
-
-    // ...and no other card claims it.
-    expect(screen.getAllByText('Selected')).toHaveLength(2)
-
-    // The order section is scrolled to and its heading takes focus, so keyboard
-    // and screen-reader users follow the jump.
-    expect(Element.prototype.scrollIntoView).toHaveBeenCalled()
-    expect(document.getElementById('order-heading')).toHaveFocus()
+    expect([...document.querySelectorAll('a[href="/register"]')]).toHaveLength(0)
+    expect(screen.queryByText('Join Now')).toBeNull()
+    expect(screen.queryByText(/order now/i)).toBeNull()
   })
 
   /* ------------------------------------------------------------------ */
-  /* 5. The catalogue                                                   */
+  /* 3. The catalogue                                                   */
   /* ------------------------------------------------------------------ */
 
   it('renders all six fallback products at the flat unit price', async () => {
@@ -291,39 +193,67 @@ describe('landing page (R2.2 baseline)', () => {
       expect(card, `no card rendered for ${product.name}`).toBeDefined()
       expect(within(card).getByText(UNIT_PRICE_LABEL)).toBeInTheDocument()
     }
+  })
 
-    // Every product also offered in the dropdown, grouped by category.
-    const select = within(orderForm()).getByRole('combobox', { name: 'Product' })
-    expect(within(select).getAllByRole('option')).toHaveLength(FALLBACK_PRODUCTS.length + 1)
+  it('highlights a product card when its Order button is pressed', async () => {
+    const user = userEvent.setup()
+    await renderLandingPage()
+
+    const product = FALLBACK_PRODUCTS[2]
+    const card = screen
+      .getAllByRole('article')
+      .find((article) => within(article).queryByRole('heading', { name: product.name }))
+
+    // With the order form gone, this button no longer scrolls anywhere or
+    // pre-fills anything: selection is a visual highlight and nothing else.
+    // That is a known dead end, recorded here rather than asserted as desirable.
+    await user.click(within(card).getByRole('button', { name: `Order ${product.name}` }))
+
+    // The corner badge and the button label both report it...
+    expect(within(card).getAllByText('Selected')).toHaveLength(2)
+
+    // ...and no other card claims it.
+    expect(screen.getAllByText('Selected')).toHaveLength(2)
+
+    // The accessible name no longer mentions an order form that does not exist.
+    expect(
+      within(card).queryByRole('button', { name: /select it in the order form/i }),
+    ).toBeNull()
   })
 
   /* ------------------------------------------------------------------ */
-  /* 6. The call to action                                              */
+  /* 4. The team section                                                */
   /* ------------------------------------------------------------------ */
 
-  it('routes every "Join Now" call to action to /register and never says "Order Now"', async () => {
+  it('renders the three team members with their titles and photos', async () => {
     await renderLandingPage()
 
-    // Three "Join Now" anchors now route to the registration page, in DOM
-    // order: the header nav, the mobile menu and the hero.
-    const joinLinks = [...document.querySelectorAll('a[href="/register"]')]
-    expect(joinLinks.map((link) => link.textContent.trim())).toEqual([
-      'Join Now',
-      'Join Now',
-      'Join Now',
-    ])
+    const section = document.querySelector('#team')
+    const scoped = within(section)
 
-    // Only two are in the accessibility tree: the mobile panel carries the
-    // `hidden` attribute while the menu is collapsed, so role queries skip its
-    // copy. Pinned here because it is easy to misread the count above as a bug.
-    expect(screen.getAllByRole('link', { name: 'Join Now' })).toHaveLength(2)
+    expect(
+      scoped.getByRole('heading', { name: 'The people behind Jeevon', level: 2 }),
+    ).toBeInTheDocument()
 
-    // Three links plus the product order form's own submit button.
-    expect(screen.getAllByText('Join Now')).toHaveLength(4)
-    expect(screen.queryByText(/order now/i)).toBeNull()
+    for (const person of TEAM) {
+      expect(scoped.getByRole('heading', { name: person.name, level: 3 })).toBeInTheDocument()
+      expect(scoped.getByText(person.role)).toBeInTheDocument()
 
-    // The only remaining in-page link to the order section is the footer's.
-    const orderLinks = [...document.querySelectorAll('a[href="#order"]')]
-    expect(orderLinks.map((link) => link.textContent.trim())).toEqual(['Place an order'])
+      // The photo is served from `public/team/`, by absolute URL, the same way
+      // the logo is. A relative path here would 404 in production.
+      const photo = scoped.getByRole('img', { name: person.name })
+      expect(photo.getAttribute('src')).toMatch(/^\/team\/[a-z-]+\.jpg$/)
+
+      // Intrinsic dimensions, so the cards do not jump as the images arrive.
+      expect(photo).toHaveAttribute('width')
+      expect(photo).toHaveAttribute('height')
+      expect(photo).toHaveAttribute('loading', 'lazy')
+    }
+
+    // Display order is CEO, then Management Head, then Advisor.
+    const names = scoped
+      .getAllByRole('heading', { level: 3 })
+      .map((heading) => heading.textContent.trim())
+    expect(names).toEqual(TEAM.map((person) => person.name))
   })
 })

@@ -52,13 +52,14 @@ describe('"/" (R2.2)', () => {
   it('renders the marketing page, not a loading fallback', async () => {
     renderAt('/')
 
-    // The hero, the product grid and the order form: the three things a
-    // marketing visitor came for.
+    // The hero, the product grid and the team section: the three things a
+    // marketing visitor came for. The order form used to be the third — it was
+    // taken off the home page, and `#team` is what took its place.
     expect(screen.getByRole('banner')).toBeInTheDocument()
     await waitFor(() => {
       expect(screen.getAllByRole('article')).toHaveLength(FALLBACK_PRODUCTS.length)
     })
-    expect(document.querySelector('#order form')).not.toBeNull()
+    expect(document.querySelector('#team')).not.toBeNull()
 
     // `/` is not lazy, so the shared <Suspense> boundary must never have been
     // reached. A visitor sees the page, never a spinner.
@@ -69,7 +70,7 @@ describe('"/" (R2.2)', () => {
   it('keeps the four in-page anchor targets resolvable', () => {
     const { container } = renderAt('/')
 
-    for (const id of ['products', 'about', 'order', 'contact']) {
+    for (const id of ['products', 'about', 'team', 'contact']) {
       expect(container.querySelector(`#${id}`)).not.toBeNull()
     }
   })
@@ -78,9 +79,10 @@ describe('"/" (R2.2)', () => {
     renderAt('/')
 
     const links = [...document.querySelectorAll('header nav[aria-label="Main"] a')]
-    // Ten links across the two navs: three section anchors plus Join Now and
-    // Sign in, each appearing in both the desktop and mobile navs.
-    expect(links).toHaveLength(10)
+    // Eight links across the two navs: three section anchors plus Sign in, each
+    // appearing in both the desktop and mobile navs. There is no "Join Now" in
+    // the header any more.
+    expect(links).toHaveLength(8)
 
     const hashAnchors = links.filter((link) => link.getAttribute('href')?.startsWith('#'))
     const routeLinks = links.filter((link) => link.getAttribute('href')?.startsWith('/'))
@@ -94,10 +96,10 @@ describe('"/" (R2.2)', () => {
       expect(link.getAttribute('href')).toMatch(/^#(products|about|contact)$/)
     }
 
-    // Join Now (/register) and Sign in (/login), on the other hand, are real
-    // navigations and are expected to be route links.
+    // Sign in (/login), on the other hand, is a real navigation and is expected
+    // to be a route link.
     expect(new Set(routeLinks.map((link) => link.getAttribute('href')))).toEqual(
-      new Set(['/register', '/login']),
+      new Set(['/login']),
     )
   })
 
@@ -112,14 +114,14 @@ describe('"/" (R2.2)', () => {
     // Identity, not just presence: if the router had re-matched and remounted,
     // this would be a different node.
     const mainBefore = document.querySelector('main')
-    const orderFormBefore = document.querySelector('#order form')
+    const teamBefore = document.querySelector('#team')
 
     await user.click(screen.getByRole('link', { name: 'Products' }))
 
     expect(window.location.pathname).toBe('/')
     expect(window.location.hash).toBe('#products')
     expect(document.querySelector('main')).toBe(mainBefore)
-    expect(document.querySelector('#order form')).toBe(orderFormBefore)
+    expect(document.querySelector('#team')).toBe(teamBefore)
 
     // Still the landing page, not a re-render into something else.
     expect(screen.getAllByRole('article')).toHaveLength(FALLBACK_PRODUCTS.length)
@@ -145,16 +147,15 @@ describe('the public auth routes (R2.1)', () => {
     expect(form.querySelector('[name="epin"]')).toBeNull()
     expect(screen.getByText(/Registering is free/i)).toBeInTheDocument()
 
-    // R14.1: all 23 collected values are present as named controls.
+    // Every value the v2 form collects is present as a named control.
     for (const name of [
       'sponsor_code',
+      'placement_code',
       'intended_leg',
       'full_name',
       'father_name',
-      'mother_name',
       'gender',
       'dob',
-      'marital_status',
       'mobile',
       'email',
       'address',
@@ -162,28 +163,44 @@ describe('the public auth routes (R2.1)', () => {
       'state',
       'pincode',
       'pan',
-      'occupation',
       'bank_name',
+      'bank_account_holder',
       'bank_account',
+      'bank_account_confirm',
       'bank_ifsc',
       'nominee_name',
       'nominee_relation',
       'nominee_dob',
       'password',
+      'password_confirm',
+      'declaration_terms',
+      'declaration_sponsor',
     ]) {
       expect(form.querySelector(`[name="${name}"]`), `no control named ${name}`).not.toBeNull()
     }
 
-    // R14.3: Left and Right, with neither preselected.
+    // The three the v2 form stopped asking for. The COLUMNS and
+    // `register_member` still handle them, so this is about the form's scope
+    // rather than the schema's — which is why it is asserted rather than simply
+    // left out of the list above.
+    for (const name of ['mother_name', 'marital_status', 'occupation']) {
+      expect(form.querySelector(`[name="${name}"]`), `${name} should be gone`).toBeNull()
+    }
+
+    // Left and Right, with neither preselected.
     const legs = [...form.querySelectorAll('[name="intended_leg"]')]
     expect(legs).toHaveLength(2)
     expect(legs.every((radio) => radio.type === 'radio')).toBe(true)
     expect(legs.some((radio) => radio.checked)).toBe(false)
 
-    // R14.2: exactly six required, every other field marked optional.
+    // Every required field is marked required; everything else is optional.
     for (const name of REQUIRED_FIELDS) {
-      expect(form.querySelector(`[name="${name}"]`)).toBeRequired()
+      expect(form.querySelector(`[name="${name}"]`), `${name} must be required`).toBeRequired()
     }
+
+    // The Placement ID is deliberately NOT required: blank means "under my
+    // sponsor", which is the common case and the database's own default.
+    expect(form.querySelector('[name="placement_code"]')).not.toBeRequired()
 
     // R14.7: nothing entered, so submission is refused.
     expect(screen.getByRole('button', { name: 'Register free' })).toBeDisabled()
@@ -212,7 +229,16 @@ describe('the public auth routes (R2.1)', () => {
     expect(
       await screen.findByRole('heading', { name: 'Sign in to Jeevon', level: 1 }),
     ).toBeInTheDocument()
-    expect(screen.getByRole('textbox', { name: 'Email address' })).toHaveAttribute('name', 'email')
+    // ONE field for either identifier. `type="text"` and not `type="email"`,
+    // because a browser refuses to submit `JEE100042` from an email input and
+    // shows its own validation bubble the member cannot read their way out of.
+    const identifier = screen.getByRole('textbox', { name: 'Member ID or email' })
+    expect(identifier).toHaveAttribute('name', 'identifier')
+    expect(identifier).toHaveAttribute('type', 'text')
+
+    // And the old email-only field is gone, so nothing is still posting to it.
+    expect(document.querySelector('[name="email"]')).toBeNull()
+
     expect(document.querySelector('[name="password"]')).toHaveAttribute('type', 'password')
     expect(screen.getByRole('button', { name: 'Sign in' })).toHaveAttribute('type', 'submit')
   })

@@ -1,6 +1,7 @@
 import { createContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { supabase, isSupabaseConfigured } from '../lib/supabase'
+import { MEMBER_CODE_SHAPE } from '../lib/validate'
 
 /**
  * The one place the application learns who is signed in and what they may do.
@@ -329,7 +330,26 @@ export default function AuthProvider({ children }) {
   /* ---- signIn ---------------------------------------------------------- */
 
   /**
-   * Sign in with email and password.
+   * Sign in with a MEMBER ID or an email address, plus a password.
+   *
+   * TWO PATHS, AND THE SPLIT IS THE WHOLE POINT.
+   *
+   * An email address goes straight to `signInWithPassword`, exactly as it always
+   * has. A Member ID cannot: GoTrue authenticates by email, so something has to
+   * resolve `JEE100042` into an address — and that resolution must not be
+   * reachable from a browser. Member IDs are sequential, so a client-callable
+   * lookup would be a complete address book for anybody holding the anon key,
+   * which is public by design.
+   *
+   * So a Member ID is posted to `/api/login`, a route on our own Cloudflare
+   * Worker. It resolves the ID through a Postgres function granted to
+   * `service_role` alone, exchanges the resolved address and the password for a
+   * session server-side, and returns that session. Nothing about which addresses
+   * exist is ever sent to the browser.
+   *
+   * ONE ERROR FOR EVERY FAILURE. An unknown Member ID, an unknown email and a
+   * wrong password all come back as `invalid_credentials` — the code GoTrue
+   * itself uses — so the form cannot be used to discover who is registered.
    *
    * R4.1: the address is matched case-insensitively after trimming, which GoTrue
    * does server-side — normalised here as well so the value sent matches the
@@ -340,11 +360,11 @@ export default function AuthProvider({ children }) {
    * has somewhere to put it. Never returns the session: the state it produced is
    * already on the context by the time this resolves.
    *
-   * @param {string} email
+   * @param {string} identifier  A Member ID (`JEE######`) or an email address.
    * @param {string} password
    * @returns {Promise<{ error: object|null }>}
    */
-  const signIn = useCallback(async (email, password) => {
+  const signIn = useCallback(async (identifier, password) => {
     if (!isSupabaseConfigured) {
       return {
         error: {
@@ -354,9 +374,50 @@ export default function AuthProvider({ children }) {
       }
     }
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email: String(email ?? '').trim().toLowerCase(),
-      password: String(password ?? ''),
+    const raw = String(identifier ?? '').trim()
+    const secret = String(password ?? '')
+
+    if (!MEMBER_CODE_SHAPE.test(raw.toUpperCase())) {
+      const { error } = await supabase.auth.signInWithPassword({
+        email: raw.toLowerCase(),
+        password: secret,
+      })
+
+      return { error: error ?? null }
+    }
+
+    /* ---- The Member ID path, through our own Worker ------------------- */
+
+    let response
+    let payload
+
+    try {
+      response = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: raw.toUpperCase(), password: secret }),
+      })
+      payload = await response.json()
+    } catch (caught) {
+      // The request never got an answer. Reported as a network failure rather
+      // than as bad credentials, because "check your connection" is the useful
+      // thing to say and "your password is wrong" would be a lie.
+      console.error('[Jeevon] Member ID sign-in could not reach the server:', caught)
+      return { error: { name: 'TypeError', message: 'Could not reach the sign-in service.' } }
+    }
+
+    if (!response.ok) {
+      return { error: payload?.error ?? { code: 'invalid_credentials' } }
+    }
+
+    // The Worker hands back GoTrue's own token response. Installing it is what
+    // makes this a real session: `setSession` persists it, starts the refresh
+    // timer and fires the `onAuthStateChange` this provider already listens to,
+    // so the rest of the context updates through exactly the same path an email
+    // sign-in takes.
+    const { error } = await supabase.auth.setSession({
+      access_token: payload?.access_token,
+      refresh_token: payload?.refresh_token,
     })
 
     return { error: error ?? null }
