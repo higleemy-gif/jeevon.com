@@ -510,7 +510,8 @@ export async function handlePinRequest(requestId, decision) {
  * Activate a member on their behalf.
  *
  * `pinId` null lets the function pick an unused E-PIN — from the member's own
- * wallet first, then Admin Stock. It never activates without consuming one:
+ * wallet first, then Admin Stock, and if both are empty it generates one into
+ * Admin Stock and uses that. It never activates without consuming one:
  * `members_require_consumed_pin` would reject the row, which is the invariant
  * that makes "every active member paid" true by construction.
  *
