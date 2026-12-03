@@ -38,11 +38,13 @@ import { isSupabaseConfigured } from '../../src/lib/supabase'
 /* What state is being captured, and why                                      */
 /* -------------------------------------------------------------------------- */
 
-// Every fallback product has `price: null`, so each one resolves to the flat
-// DEFAULT_UNIT_PRICE of 2999 via `getUnitPrice`. Pinned as a literal here: if
-// the price or the currency formatting changes, that is a real landing-page
-// change and this test should be the thing that says so.
-const UNIT_PRICE_LABEL = '₹2,999'
+// The catalogue and the price each card shows. Pinned as literals here: if a
+// price or the currency formatting changes, that is a real landing-page change
+// and this test should be the thing that says so.
+const CATALOGUE = [
+  { name: 'Raymond Suits', price: '₹4,500' },
+  { name: 'Family Grocery Kit', price: '₹7,500' },
+]
 
 // The four in-page anchor targets. `order` was replaced by `team` when the order
 // form came off the page and the team section went on.
@@ -58,7 +60,7 @@ const TEAM = [
 /**
  * Mount the landing page and wait for the catalogue to settle.
  *
- * `useProducts` starts at `loading: true`, which renders six skeleton cards and
+ * `useProducts` starts at `loading: true`, which renders skeleton cards and
  * no products. The state worth freezing is the settled one a visitor actually
  * reads, so every test here waits for the first real product card before
  * asserting anything.
@@ -179,19 +181,24 @@ describe('landing page (R2.2 baseline)', () => {
   /* 3. The catalogue                                                   */
   /* ------------------------------------------------------------------ */
 
-  it('renders all six fallback products at the flat unit price', async () => {
+  it('renders every catalogue product at its own price, with its photo', async () => {
     await renderLandingPage()
 
     const cards = screen.getAllByRole('article')
-    expect(cards).toHaveLength(6)
+    expect(cards).toHaveLength(CATALOGUE.length)
 
-    for (const product of FALLBACK_PRODUCTS) {
+    for (const product of CATALOGUE) {
       const card = cards.find((article) =>
         within(article).queryByRole('heading', { name: product.name }),
       )
 
       expect(card, `no card rendered for ${product.name}`).toBeDefined()
-      expect(within(card).getByText(UNIT_PRICE_LABEL)).toBeInTheDocument()
+      expect(within(card).getByText(product.price)).toBeInTheDocument()
+
+      // Served from `public/products/` by absolute URL; a relative path would
+      // 404 in production.
+      const photo = within(card).getByRole('img', { name: product.name })
+      expect(photo.getAttribute('src')).toMatch(/^\/products\/[a-z-]+\.jpg$/)
     }
   })
 
@@ -199,7 +206,7 @@ describe('landing page (R2.2 baseline)', () => {
     const user = userEvent.setup()
     await renderLandingPage()
 
-    const product = FALLBACK_PRODUCTS[2]
+    const product = FALLBACK_PRODUCTS[1]
     const card = screen
       .getAllByRole('article')
       .find((article) => within(article).queryByRole('heading', { name: product.name }))
