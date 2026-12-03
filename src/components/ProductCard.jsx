@@ -2,10 +2,10 @@ import ProductImage from './ProductImage'
 import { formatUnitPrice, PRICE_PLACEHOLDER } from '../lib/format'
 import { ArrowRightIcon, CheckCircleIcon } from './icons'
 
-/** Sage for skincare, blush for healthcare — keeps the tags instantly scannable. */
+/** Sage for apparel, blush for grocery — keeps the tags instantly scannable. */
 const CATEGORY_STYLES = {
-  Skincare: 'bg-sage-100 text-sage-700 ring-sage-200',
-  Healthcare: 'bg-blush-100 text-blush-500 ring-blush-200',
+  Apparel: 'bg-sage-100 text-sage-700 ring-sage-200',
+  Grocery: 'bg-blush-100 text-blush-500 ring-blush-200',
 }
 
 /**

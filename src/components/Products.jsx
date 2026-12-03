@@ -16,8 +16,13 @@ function SkeletonCard() {
   )
 }
 
+/** How many placeholder cards to show while loading; matches the current catalogue. */
+const SKELETON_COUNT = 2
+
 /**
  * Responsive product grid: 1 column on mobile, 2 on tablet, 3 on desktop.
+ * With fewer than three products the grid stays at two centred columns, so the
+ * desktop layout does not leave an empty third column.
  *
  * @param {object} props
  * @param {Array} props.products
@@ -26,6 +31,10 @@ function SkeletonCard() {
  * @param {(product: object) => void} props.onSelectProduct
  */
 export default function Products({ products, loading, selectedProductName, onSelectProduct }) {
+  const cardCount = loading ? SKELETON_COUNT : products.length
+  const columns =
+    cardCount < 3 ? 'mx-auto max-w-4xl sm:grid-cols-2' : 'sm:grid-cols-2 lg:grid-cols-3'
+
   return (
     <section id="products" className="scroll-mt-32 border-t border-sand/60 bg-cream/40 py-20 sm:py-24">
       <div className="container-page">
@@ -41,15 +50,14 @@ export default function Products({ products, loading, selectedProductName, onSel
             Everything in one calm routine
           </Reveal>
           <Reveal as="p" delay={120} className="mt-4 text-lg leading-relaxed text-ink-soft">
-            Six essentials across skincare and healthcare, chosen to work together in one simple
-            routine.
+            Raymond suits for every occasion, and a grocery kit that stocks the family kitchen.
           </Reveal>
         </div>
 
         {/* Grid */}
-        <div className="mt-12 grid gap-6 sm:mt-14 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
+        <div className={`mt-12 grid gap-6 sm:mt-14 lg:gap-8 ${columns}`}>
           {loading
-            ? Array.from({ length: 6 }, (_, i) => <SkeletonCard key={i} />)
+            ? Array.from({ length: SKELETON_COUNT }, (_, i) => <SkeletonCard key={i} />)
             : products.map((product, index) => (
                 <Reveal key={product.id ?? product.name} delay={(index % 3) * 90} className="h-full">
                   <ProductCard
