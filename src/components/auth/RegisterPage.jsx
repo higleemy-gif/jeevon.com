@@ -262,6 +262,9 @@ export default function RegisterPage() {
    * The sponsor check. `phase` is `'empty' | 'checking' | 'valid' | 'invalid'`,
    * and submission is blocked unless it reads `'valid'`.
    */
+  // `leftFree` / `rightFree` are the sponsor's own two spots, filled in when the
+  // sponsor checks out. They are what the Position choice shows while the
+  // Placement ID is blank.
   const [sponsor, setSponsor] = useState({ phase: 'empty', name: null, code: null })
 
   /**
@@ -352,17 +355,39 @@ export default function RegisterPage() {
     setSponsor({ phase: 'checking', name: null, code })
 
     try {
-      const { data, error } = await supabase.rpc('validate_sponsor', { p_member_code: code })
-      if (error) throw error
+      // The sponsor's own two spots are asked for at the same time, because a
+      // blank Placement ID means "directly under my sponsor" and the applicant
+      // should see which side is free before choosing one. `validate_placement`
+      // with the sponsor as their own placement is a legal question (the sponsor
+      // is trivially inside their own team) and answers for the network root too.
+      const [sponsorCheck, slotCheck] = await Promise.all([
+        supabase.rpc('validate_sponsor', { p_member_code: code }),
+        supabase.rpc('validate_placement', { p_sponsor_code: code, p_placement_code: code }),
+      ])
+      if (sponsorCheck.error) throw sponsorCheck.error
 
-      const row = Array.isArray(data) ? data[0] : data
+      const row = Array.isArray(sponsorCheck.data) ? sponsorCheck.data[0] : sponsorCheck.data
 
       if (!row) {
         setSponsor({ phase: 'invalid', name: null, code })
         return
       }
 
-      setSponsor({ phase: 'valid', name: row.full_name, code: row.member_code })
+      // A failed slot lookup (the rate limit, say) leaves availability unknown
+      // rather than failing a sponsor that checked out.
+      const slots = slotCheck.error
+        ? null
+        : Array.isArray(slotCheck.data)
+          ? slotCheck.data[0]
+          : slotCheck.data
+
+      setSponsor({
+        phase: 'valid',
+        name: row.full_name,
+        code: row.member_code,
+        leftFree: slots?.left_free ?? null,
+        rightFree: slots?.right_free ?? null,
+      })
     } catch (error) {
       // `JV003` is the lookup rate limit, and it is the one error here worth
       // naming: "try again in a minute" is actionable, "invalid sponsor" would
@@ -793,6 +818,10 @@ function SponsorPlacementSection({
   onChange,
   onBlur,
 }) {
+  // A typed-but-not-yet-checked Placement ID also reads as `phase: 'empty'`, so
+  // the field itself decides whether "under my sponsor" is what was asked for.
+  const placementBlank = normalise('placement_code', values.placement_code) === ''
+
   const sponsorHint = 'Your sponsor’s Member ID — JEE followed by six digits.'
   const placementHint =
     'Optional. The member you want to sit directly under. Leave blank to join under your sponsor.'
@@ -865,7 +894,7 @@ function SponsorPlacementSection({
           />
         </Field>
 
-        <PlacementStatus placement={placement} sponsor={sponsor} />
+        <PlacementStatus placement={placement} sponsor={sponsor} placementBlank={placementBlank} />
 
         <PositionChoice
           uid={uid}
@@ -873,6 +902,7 @@ function SponsorPlacementSection({
           error={visibleErrors.intended_leg}
           placement={placement}
           sponsor={sponsor}
+          placementBlank={placementBlank}
           onChange={onChange}
           onBlur={onBlur}
         />
@@ -940,15 +970,21 @@ function SponsorStatus({ sponsor }) {
  * holds their slot, so calling it free would promise a placement the database is
  * about to refuse.
  */
-function PlacementStatus({ placement, sponsor }) {
+function PlacementStatus({ placement, sponsor, placementBlank }) {
   if (placement.phase === 'empty') {
-    if (sponsor.phase !== 'valid') return null
+    if (sponsor.phase !== 'valid' || !placementBlank) return null
 
     return (
-      <p className="text-sm text-muted sm:col-span-2">
-        No Placement ID — you will be placed under{' '}
-        <strong className="font-semibold text-ink">{sponsor.name}</strong> ({sponsor.code}).
-      </p>
+      <div className="text-sm text-muted sm:col-span-2">
+        <p>
+          No Placement ID — you will be placed under{' '}
+          <strong className="font-semibold text-ink">{sponsor.name}</strong> ({sponsor.code}).
+        </p>
+        <p className="mt-1 text-xs">
+          Left: <SlotState free={sponsor.leftFree} /> · Right:{' '}
+          <SlotState free={sponsor.rightFree} />
+        </p>
+      </div>
     )
   }
 
@@ -1020,7 +1056,16 @@ function SlotState({ free }) {
  * until you know left of whom — and if that side is already taken it says the
  * member will be placed below rather than letting them discover it afterwards.
  */
-function PositionChoice({ uid, value, error, placement, sponsor, onChange, onBlur }) {
+function PositionChoice({
+  uid,
+  value,
+  error,
+  placement,
+  sponsor,
+  placementBlank,
+  onChange,
+  onBlur,
+}) {
   const groupId = `${uid}-intended_leg`
 
   const under =
@@ -1030,14 +1075,23 @@ function PositionChoice({ uid, value, error, placement, sponsor, onChange, onBlu
         ? `${sponsor.name} (${sponsor.code})`
         : null
 
-  const takenSide =
+  // Whose two spots the choice is about: the named placement once it checks
+  // out, otherwise the sponsor while the Placement ID is blank. While a named
+  // placement is still being checked, or was refused, nothing is known.
+  const slots =
     placement.phase === 'valid'
-      ? value === 'left' && placement.leftFree === false
-        ? 'left'
-        : value === 'right' && placement.rightFree === false
-          ? 'right'
-          : null
-      : null
+      ? placement
+      : placementBlank && sponsor.phase === 'valid'
+        ? sponsor
+        : null
+
+  /** `true` free, `false` taken, `null` not known yet. */
+  const freeOn = (leg) => {
+    const free = leg === 'left' ? slots?.leftFree : slots?.rightFree
+    return typeof free === 'boolean' ? free : null
+  }
+
+  const takenSide = value && freeOn(value) === false ? value : null
 
   const hint = under
     ? `Which side of ${under} you would like to join.`
@@ -1061,9 +1115,7 @@ function PositionChoice({ uid, value, error, placement, sponsor, onChange, onBlu
 
       <div className="flex flex-wrap gap-3">
         {LEGS.map((leg) => {
-          const occupied =
-            placement.phase === 'valid' &&
-            (leg === 'left' ? placement.leftFree === false : placement.rightFree === false)
+          const free = freeOn(leg)
 
           return (
             <label
@@ -1084,10 +1136,18 @@ function PositionChoice({ uid, value, error, placement, sponsor, onChange, onBlu
                 required
                 className="size-4 accent-sage-600"
               />
-              <span>
-                {LEG_LABELS[leg]}
-                {occupied && <span className="ml-1 text-xs text-muted">(taken)</span>}
-              </span>
+              <span>{LEG_LABELS[leg]}</span>
+              {free !== null && (
+                <span
+                  className={`ml-auto rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                    free
+                      ? 'border-sage-200 bg-sage-50 text-sage-700'
+                      : 'border-blush-200 bg-blush-50 text-blush-500'
+                  }`}
+                >
+                  {free ? 'Available' : 'Taken'}
+                </span>
+              )}
             </label>
           )
         })}
