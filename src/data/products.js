@@ -12,9 +12,10 @@
  * `image_url: null` renders the built-in illustrated placeholder; otherwise
  * point it at a file in /public by absolute URL.
  *
- * Photo sources (both free for commercial use, no attribution required):
+ * Photo sources:
  *   /products/raymond-suit.jpg        Unsplash, photo-1667284152861-36e03571486a
- *   /products/family-grocery-kit.jpg  Pexels, photo 3737645
+ *                                     (free for commercial use, no attribution required)
+ *   /products/family-grocery-kit.jpg  supplied by Jeevon (copied from images/grocery.jpg)
  */
 export const FALLBACK_PRODUCTS = [
   {
