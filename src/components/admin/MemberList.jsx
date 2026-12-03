@@ -343,7 +343,7 @@ function MemberDetail({ memberId, onClose, onChanged }) {
               <div className="mt-7 flex flex-wrap gap-3 border-t border-sand/60 pt-6">
                 {member.status === 'inactive' && (
                   <Button onClick={doActivate} pending={activate.pending} disabled={busy}>
-                    Activate (consume an E-PIN)
+                    Activate member
                   </Button>
                 )}
 
@@ -371,8 +371,9 @@ function MemberDetail({ memberId, onClose, onChanged }) {
 
               {member.status === 'inactive' && (
                 <p className="mt-3 text-xs leading-relaxed text-muted">
-                  Activating consumes an unused E-PIN from this member&rsquo;s wallet, or from Admin
-                  Stock if they have none, and places them in the tree on the side they requested.
+                  Activating uses an unused E-PIN from this member&rsquo;s wallet, then from Admin
+                  Stock. If neither has one, an E-PIN is generated for them automatically. They are
+                  placed in the tree on the side they requested.
                 </p>
               )}
 
