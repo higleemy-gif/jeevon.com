@@ -23,12 +23,32 @@ const API_PREFIXES = ['/auth/', '/rest/', '/storage/', '/functions/', '/realtime
 /** Our own server-side endpoints. Must be checked before the asset layer. */
 const LOGIN_PATH = '/api/login'
 
+/**
+ * Admin addresses people type that are not real routes.
+ *
+ * The admin sign-in is `/login` on the admin origin, but `/admin/login` is what
+ * people guess. Without this, `jeevon.shop/admin/login` is "page not found"
+ * (the member app has no /admin at all), and `admin.jeevon.shop/admin/login`
+ * signs you in and then lands on "page not found" inside the console.
+ */
+const ADMIN_PATH_ALIASES = {
+  '/admin/login': '/login',
+  '/admin/forgot-password': '/forgot-password',
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url)
 
     if (url.pathname === LOGIN_PATH) {
       return handleLogin(request, env)
+    }
+
+    const adminTarget = adminRedirectFor(url, env)
+    if (adminTarget) {
+      // 302, not 301: a permanent redirect is cached by the browser
+      // indefinitely, so a mistake here could not be taken back.
+      return Response.redirect(adminTarget, 302)
     }
 
     if (API_PREFIXES.some((prefix) => url.pathname.startsWith(prefix))) {
@@ -227,4 +247,41 @@ function jsonResponse(value, status, extraHeaders = {}) {
 
 function backendOrigin(env) {
   return String(env.SUPABASE_ORIGIN || '').replace(/\/+$/, '')
+}
+
+/* -------------------------------------------------------------------------- */
+/* /admin on the wrong origin                                                 */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Where an `/admin...` request should be sent instead, or null to serve it.
+ *
+ *   member site, /admin/login   -> ADMIN_ORIGIN/login
+ *   member site, /admin/pins    -> ADMIN_ORIGIN/admin/pins
+ *   admin site,  /admin/login   -> /login (same origin)
+ *   admin site,  /admin/pins    -> null, a real route there
+ *
+ * The admin-host test mirrors `src/config/appRole.js`, which is what decides
+ * the role in the browser. The member site redirects only when ADMIN_ORIGIN is
+ * set (wrangler.jsonc), so a local or preview deployment without it keeps its
+ * plain "page not found".
+ */
+function adminRedirectFor(url, env) {
+  const path = url.pathname.replace(/\/+$/, '') || '/'
+  if (path !== '/admin' && !path.startsWith('/admin/')) return null
+
+  const target = ADMIN_PATH_ALIASES[path] ?? path
+
+  if (isAdminHost(url.hostname)) {
+    return target === path ? null : new URL(target + url.search, url.origin).href
+  }
+
+  const adminOrigin = String(env.ADMIN_ORIGIN || '').replace(/\/+$/, '')
+  if (!adminOrigin) return null
+  return adminOrigin + target + url.search
+}
+
+function isAdminHost(hostname) {
+  const host = String(hostname || '').toLowerCase()
+  return host.startsWith('admin.') || host.startsWith('jeevon-admin')
 }

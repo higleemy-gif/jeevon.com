@@ -42,6 +42,9 @@
   // The real (HTTP) Supabase backend the proxy forwards to. Not a secret — the
   // host is public and the anon key is public by design.
   "vars": {
-    "SUPABASE_ORIGIN": "http://supabasekong-kucsnrxvuwugwkaywhzzfdvw.187.53.143.234.sslip.io"
+    "SUPABASE_ORIGIN": "http://supabasekong-kucsnrxvuwugwkaywhzzfdvw.187.53.143.234.sslip.io",
+    // The member site has no /admin. The Worker redirects /admin... here, with
+    // /admin/login mapped to the admin sign-in at /login.
+    "ADMIN_ORIGIN": "https://admin.jeevon.shop"
   }
 }
