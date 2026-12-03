@@ -17,9 +17,9 @@
  *
  * - **Layout space** is what `react-d3-tree` lays the hierarchy out in, using
  *   `NODE_SIZE` and `SEPARATION`. The root always sits at `(0, 0)` and a
- *   symmetric tree is symmetric about `x = 0`. A node's card is drawn centred
- *   on its own origin, so the root's card spans `±CARD.member.width / 2`
- *   horizontally and `±CARD.member.height / 2` vertically.
+ *   symmetric tree is symmetric about `x = 0`. A node's circle is drawn centred
+ *   on its own origin, so the root's circle spans `±AVATAR.root` on both axes,
+ *   and its labels hang below it.
  * - **Viewport space** is CSS pixels of the container. `react-d3-tree` maps one
  *   to the other with `translate` and `zoom`: `viewport = layout * zoom +
  *   translate`.
@@ -30,17 +30,26 @@
  * ## Why the clamp matters more than the fit
  *
  * The admin network tree draws six levels by default, which spans 12 584
- * layout units between the outermost node origins — a content box about 12 708
- * units wide once the cards themselves are counted. Fitting that into a 1280 px
- * viewport needs a zoom of about 0.098, far below the 0.2 floor the zoom range
+ * layout units between the outermost node origins, and a little more once the
+ * outermost circles and labels are counted. Fitting that into a 1280 px
+ * viewport needs a zoom of about 0.1, far below the 0.2 floor the zoom range
  * imposes. So "the tree is too big to fit" is the *normal* case for the admin
  * screen, not an edge case, and `computeFit` reports it explicitly through
  * `fitted: false` rather than quietly returning a transform that leaves the
  * root off screen.
  */
 
-/** Pixel box reserved per node by `react-d3-tree`'s layout. */
-export const NODE_SIZE = { x: 160, y: 140 }
+import { MEMBER_STATUS_LABELS } from './status'
+
+/**
+ * Pixel box reserved per node by `react-d3-tree`'s layout.
+ *
+ * `y` is the distance between generations. It has to hold a circle, the two
+ * labels under it and the elbow below those, with the elbow's crossbar well
+ * clear of the names: at 165 the crossbar sits at least 30 units below the
+ * lowest name, under the larger root circle as well.
+ */
+export const NODE_SIZE = { x: 160, y: 165 }
 
 /** Sibling / cousin spacing, as a multiple of `NODE_SIZE.x`. */
 export const SEPARATION = { siblings: 1.15, nonSiblings: 1.35 }
@@ -57,20 +66,31 @@ export const ZOOM_STEP = 0.2
 /** Clearance between the content box and every edge of the viewport, in px. */
 export const FIT_MARGIN = 16
 
-/** Minimum clearance the root card keeps from every viewport edge, in px. */
+/** Minimum clearance the root circle keeps from every viewport edge, in px. */
 export const ROOT_CLEARANCE = 8
 
 /**
- * Card geometry, in the node's own coordinate space — equivalently, at zoom 1.
- * Each card is centred on its node's origin.
+ * Circle geometry, in the node's own coordinate space (equivalently, at zoom
+ * 1). Each circle is centred on its node's origin. Radii are the OUTER edge,
+ * ring included: a member is a 64 px circle, the root an 80 px one.
  */
-export const CARD = {
-  member: { width: 124, height: 48 },
-  vacant: { width: 116, height: 44 },
-}
+export const AVATAR = { member: 32, root: 40, ring: 3 }
 
-/** Space kept between a label's bounding box and the inner edge of its card. */
-export const LABEL_CLEARANCE = { x: 6, y: 2 }
+/**
+ * Where the two labels sit under a circle, measured down from its bottom edge,
+ * and how far below the second label the connector starts.
+ *
+ * `code` and `name` are text baselines. `descent` is how far glyphs reach below
+ * the 11 px name's baseline; `stemGap` is the clear space left under that
+ * before the line to the children begins, so the line never touches a name.
+ */
+export const LABEL = { code: 18, name: 33, descent: 4, stemGap: 8 }
+
+/** Font sizes of the two labels, in layout units. */
+export const LABEL_FONT = { code: 12, name: 11 }
+
+/** Names longer than this many characters are cut and end in an ellipsis. */
+export const NAME_MAX_CHARS = 16
 
 /* -------------------------------------------------------------------------- */
 /* Numeric guards                                                             */
@@ -202,17 +222,17 @@ export function computeFit(content, viewport, { margin = FIT_MARGIN } = {}) {
 
 /**
  * The transform used before anything has been measured, and the one the chart
- * stays on when nothing ever can be: default zoom, the root card centred
+ * stays on when nothing ever can be: default zoom, the root circle centred
  * horizontally and sitting just below the top edge.
  *
  * This is deliberately the same state as the "cannot measure" fallback, so the
  * degenerate case is not a special branch anywhere — it is simply the first
  * pass never being superseded by a measured fit.
  *
- * The vertical offset is derived rather than hard-coded: half the root card's
- * scaled height puts the card's *top* edge exactly `FIT_MARGIN` below the
- * viewport top, which keeps the root's clearance correct at any zoom instead of
- * only at the default one.
+ * The vertical offset is derived rather than hard-coded: the root circle's
+ * scaled radius puts its *top* edge exactly `FIT_MARGIN` below the viewport
+ * top, which keeps the root's clearance correct at any zoom instead of only at
+ * the default one.
  *
  * @param {{width: number, height: number}} viewport
  * @param {number} [zoom=DEFAULT_ZOOM]
@@ -226,7 +246,7 @@ export function rootCentredTransform(viewport, zoom = DEFAULT_ZOOM) {
     zoom: scale,
     translate: {
       x: width / 2,
-      y: FIT_MARGIN + (CARD.member.height / 2) * scale,
+      y: FIT_MARGIN + AVATAR.root * scale,
     },
   }
 }
@@ -242,7 +262,7 @@ export function rootCentredTransform(viewport, zoom = DEFAULT_ZOOM) {
  *
  * That shift alone can push the root off screen when the viewport shrinks a
  * lot — a landscape-to-portrait rotation halves the height — so the result is
- * clamped to keep the root card, which sits at layout `(0, 0)`, inside the new
+ * clamped to keep the root circle, which sits at layout `(0, 0)`, inside the new
  * viewport with `ROOT_CLEARANCE` on every edge.
  *
  * @param {{zoom: number, translate: {x: number, y: number}}} view
@@ -261,8 +281,8 @@ export function reanchor(view, from, to) {
   const shiftedX = finite(view?.translate?.x) + (toW - fromW) / 2
   const shiftedY = finite(view?.translate?.y) + (toH - fromH) / 2
 
-  const halfW = (CARD.member.width / 2) * zoom
-  const halfH = (CARD.member.height / 2) * zoom
+  const halfW = AVATAR.root * zoom
+  const halfH = AVATAR.root * zoom
 
   return {
     zoom,
@@ -275,23 +295,6 @@ export function reanchor(view, from, to) {
 /* -------------------------------------------------------------------------- */
 /* Labels                                                                     */
 /* -------------------------------------------------------------------------- */
-
-/**
- * Average glyph advance width, as a fraction of the font size, used to estimate
- * the rendered width of a label.
- *
- * Exported because the test oracle has to estimate the same widths this module
- * does; a second copy of the number in a test file would be a second thing to
- * keep in step.
- *
- * Inter's lowercase advances average nearer 0.5 em and its digits 0.55 em, so
- * 0.62 deliberately over-estimates. That direction matters: R7.2 says the drawn
- * string must never be wider than the space available, and the only way to be
- * sure of that without measuring is to assume the text is wider than it is. The
- * cost is that a name is occasionally cut one character earlier than it had to
- * be, which is invisible next to a name that overflows its card.
- */
-export const AVG_GLYPH_RATIO = 0.62
 
 /** The single character appended to a shortened label. */
 const ELLIPSIS = '\u2026'
@@ -309,77 +312,142 @@ function blank(value) {
 }
 
 /**
- * Shorten a label to fit a card, appending a single ellipsis when it does not.
+ * Shorten a name for the line under a circle: a long name keeps its first
+ * `max` characters and gains one '…'. The full name is always available in the
+ * hover card and the circle's accessible name, so nothing is lost by cutting it
+ * here.
  *
- * Width is estimated as `text.length * fontSize * AVG_GLYPH_RATIO` rather than
- * measured, because the chart has to decide what to draw before the SVG exists
- * and there is no text-measurement API for text that has not been laid out. The
- * estimate over-states the width (see `AVG_GLYPH_RATIO`), so a string this
- * function says fits does fit.
+ * A name only one character over `max` is shown whole: the ellipsis would take
+ * that character's place, so cutting it would hide a letter and save no width.
+ * Either way no drawn name is wider than `max + 1` characters.
  *
- * Three properties hold for every input, and the callers and the tests depend on
- * all three:
+ * Counts characters (code points), not UTF-16 units, so a name is never cut
+ * through the middle of a character outside the Basic Multilingual Plane.
+ * Surrounding whitespace is dropped first, and a space left at the cut is not
+ * kept in front of the ellipsis.
  *
- * - The result is never longer than `text`, so shortening cannot make a label
- *   overflow a card it already fitted.
- * - The estimated width of the result is within `available`, which is R7.2.
- * - The operation is idempotent: because the result's estimated width is within
- *   budget, feeding it back in returns it unchanged. That is what lets a caller
- *   re-truncate on every render without a label eroding one character at a time.
- *
- * Degenerate inputs resolve towards *not* mangling the text. A non-string, or a
- * budget that cannot hold even a single character, yields `''` — the only case
- * where the result lacks the trailing ellipsis despite being shorter than the
- * input, since there is no room to draw one. A `fontSize` that is not a finite
- * positive number means no width can be estimated at all, so the text is
- * returned unchanged rather than truncated against a meaningless budget.
- *
- * Counting is in UTF-16 code units, matching the estimate's `text.length`. An
- * astral character therefore counts as two glyphs' worth of width, which errs in
- * the same safe direction as the ratio.
- *
- * @param {string} text
- * @param {{fontSize: number, available: number}} box
- *        `fontSize` in the same units as `available`; `available` is the card
- *        width less twice `LABEL_CLEARANCE.x`.
- * @returns {string}  Never longer than `text`; ends with a single '…' when it
- *                    was shortened and there was room for one.
+ * @param {unknown} text
+ * @param {number} [max=NAME_MAX_CHARS]
+ * @returns {string}  `''` for a non-string or blank name.
  */
-export function truncateLabel(text, box) {
+export function truncateName(text, max = NAME_MAX_CHARS) {
   if (typeof text !== 'string') return ''
 
-  const fontSize = box?.fontSize
-  const available = box?.available
+  const chars = Array.from(text.trim())
+  const limit = isPositive(max) ? Math.floor(max) : NAME_MAX_CHARS
+  if (chars.length <= limit + 1) return chars.join('')
 
-  // Nothing can be estimated without a font size, so leave the caller's text
-  // alone instead of truncating it against a budget that means nothing.
-  if (!isPositive(fontSize)) return text
+  return chars.slice(0, limit).join('').trimEnd() + ELLIPSIS
+}
 
-  const glyph = fontSize * AVG_GLYPH_RATIO
-  // `available` of 0, negative or non-finite all mean the same thing: no room.
-  const maxChars = isPositive(available) ? Math.floor(available / glyph) : 0
+/* -------------------------------------------------------------------------- */
+/* Circles and connectors                                                     */
+/* -------------------------------------------------------------------------- */
 
-  if (maxChars <= 0) return ''
-  if (text.length <= maxChars) return text
-
-  // One character of the budget goes to the ellipsis itself.
-  const kept = text.slice(0, maxChars - 1).replace(/\u2026+$/, '')
-  return kept + ELLIPSIS
+/**
+ * The three looks a member circle can have.
+ *
+ * Anything that is not `active` or `blocked` is drawn as pending, which is the
+ * same fallback the account menu's status badge uses: the one other status a
+ * member row can hold is `inactive`, and it is the safe reading of an unknown
+ * one too, since it claims nothing the member has not done.
+ *
+ * @param {unknown} status
+ * @returns {'active'|'pending'|'blocked'}
+ */
+export function statusTone(status) {
+  if (status === 'active') return 'active'
+  if (status === 'blocked') return 'blocked'
+  return 'pending'
 }
 
 /**
- * The accessible name for a node card.
+ * The status as a word, for the hover card and the accessible name, so the
+ * circle's colour is never the only place it is stated.
  *
- * This is the full, untruncated name plus the member code (R7.3), so a card
- * whose drawn name was shortened is still identifiable to a screen reader, and
- * the code alone when the name is absent, empty or whitespace-only (R7.7). The
- * phrasing of both the member and the vacant-slot wording is the phrasing the
- * chart already used, so no existing accessible name changes meaning — only the
- * blank-name fallback is new.
+ * @param {unknown} status
+ * @returns {string}
+ */
+export function statusText(status) {
+  return MEMBER_STATUS_LABELS[status] ?? MEMBER_STATUS_LABELS.inactive
+}
+
+/** Outer radius of a node's circle: the tree's own root is drawn larger. */
+export function avatarRadius(node) {
+  return node?.kind !== 'vacant' && node?.depth === 0 ? AVATAR.root : AVATAR.member
+}
+
+/**
+ * Baselines of the two labels under a node's circle, in its own coordinates.
  *
- * The name is used exactly as given, untrimmed, because "the full untruncated
- * name" is a promise about what reaches assistive technology and the accessible
- * name computation collapses surrounding whitespace anyway.
+ * @returns {{code: number, name: number}}
+ */
+export function labelBaselines(node) {
+  const radius = avatarRadius(node)
+  return { code: radius + LABEL.code, name: radius + LABEL.name }
+}
+
+/**
+ * Where a node's connector to its children begins: below its labels, not at
+ * the circle's edge.
+ *
+ * The labels are centred under the circle, so a line leaving the bottom of the
+ * circle would run straight through the Member ID and the name. Starting it
+ * `LABEL.stemGap` under the name is what keeps every line off every label.
+ */
+export function stemStart(node) {
+  return labelBaselines(node).name + LABEL.descent + LABEL.stemGap
+}
+
+/**
+ * The elbow connector between a parent and one child, for `react-d3-tree`'s
+ * `pathFunc`.
+ *
+ * Down from under the parent's labels to a crossbar halfway, across to the
+ * child, and down onto the top of the child's circle. The library's own "step"
+ * path joins the two node centres, which only looked right while opaque cards
+ * hid both ends.
+ *
+ * Coordinates that are not numbers are treated as 0, so a malformed link draws
+ * a short stray line instead of a `NaN` path the browser rejects.
+ *
+ * @param {{source: {x: number, y: number, data?: object},
+ *          target: {x: number, y: number, data?: object}}} link
+ *        A `d3-hierarchy` link, as `react-d3-tree` hands it over.
+ * @returns {string}  SVG path data.
+ */
+export function linkPath(link) {
+  const sx = finite(link?.source?.x)
+  const sy = finite(link?.source?.y)
+  const tx = finite(link?.target?.x)
+  const ty = finite(link?.target?.y)
+
+  const start = sy + stemStart(link?.source?.data)
+  const end = ty - avatarRadius(link?.target?.data)
+  const bar = start + (end - start) / 2
+
+  return `M${sx},${start} V${bar} H${tx} V${end}`
+}
+
+/**
+ * One leg's team size as shown in the hover card: `12`, or `12+` when the
+ * count stops at the levels that were fetched and there may be more below.
+ *
+ * @param {{count: number, partial?: boolean}|null|undefined} leg
+ * @returns {string}
+ */
+export function formatTeamCount(leg) {
+  const count = Number.isFinite(leg?.count) && leg.count > 0 ? Math.floor(leg.count) : 0
+  return leg?.partial ? `${count}+` : String(count)
+}
+
+/**
+ * The accessible name for a node: `"<Name>, <Member ID>, <status>"` for a
+ * member, so the status that the circle's colour shows is also spoken.
+ *
+ * The name is the full, untruncated one, so a circle whose drawn name was
+ * shortened is still identifiable to a screen reader. A blank name is left out
+ * rather than announced as an empty field.
  *
  * Always returns a non-empty string: a node missing the fields its own kind is
  * supposed to carry still has to be announced as something, and an empty
@@ -399,16 +467,15 @@ export function nodeAccessibleName(node) {
     return 'Open slot'
   }
 
-  const code = blank(node.memberCode) ? '' : node.memberCode
-  const name = blank(node.fullName) ? '' : node.fullName
+  const name = blank(node.fullName) ? '' : node.fullName.trim()
+  // `name` is the builder's display key (the member code for a member node),
+  // so it stands in when the code itself is missing.
+  const code = blank(node.memberCode) ? (blank(node.name) ? '' : node.name) : node.memberCode
 
-  if (name && code) return `${name}, ${code}`
-  if (code) return code
-  if (name) return name
-  // Neither field survived. `name` is the builder's display key (the member code
-  // for a member node), so it is the last thing worth announcing before giving
-  // up on identifying the node at all.
-  return blank(node.name) ? 'Tree node' : node.name
+  const parts = [name, code].filter(Boolean)
+  if (parts.length === 0) return 'Tree node'
+
+  return [...parts, statusText(node.status)].join(', ')
 }
 /* -------------------------------------------------------------------------- */
 /* Scroll restore                                                             */

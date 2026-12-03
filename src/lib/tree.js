@@ -77,7 +77,11 @@ export function buildTree(rows, { maxDepth } = {}) {
   const deepest =
     maxDepth ?? rows.reduce((max, row) => Math.max(max, Number(row.depth) || 0), 0)
 
-  return toHierarchy(root, 0, deepest)
+  // `get_downline` was asked for `deepest` levels, so a member sitting exactly
+  // there may have a team nobody fetched. Their count is a lower bound.
+  const teams = countTeams(root, (node) => Number(node.depth) >= deepest)
+
+  return toHierarchy(root, 0, deepest, teams)
 }
 
 /**
@@ -87,7 +91,7 @@ export function buildTree(rows, { maxDepth } = {}) {
  * `react-d3-tree` draws a collapse affordance for a node with an empty array,
  * which invites a click that does nothing.
  */
-function toHierarchy(node, depth, maxDepth) {
+function toHierarchy(node, depth, maxDepth, teams) {
   const self = {
     name: node.member_code,
     kind: 'member',
@@ -97,21 +101,97 @@ function toHierarchy(node, depth, maxDepth) {
     status: node.status,
     leg: node.leg,
     depth,
+    // Only the admin read carries `created_at`; `get_downline` does not return
+    // it, so on a member's own tree this is `null` and the hover card omits it.
+    joinedAt: node.created_at ?? null,
+    team: teamOf(node, teams),
     attributes: { Name: node.full_name },
   }
 
   if (depth >= maxDepth) return self
 
   const left = node.left
-    ? toHierarchy(node.left, depth + 1, maxDepth)
+    ? toHierarchy(node.left, depth + 1, maxDepth, teams)
     : vacant(node.member_code, 'left', depth + 1)
 
   const right = node.right
-    ? toHierarchy(node.right, depth + 1, maxDepth)
+    ? toHierarchy(node.right, depth + 1, maxDepth, teams)
     : vacant(node.member_code, 'right', depth + 1)
 
   self.children = [left, right]
   return self
+}
+
+/**
+ * Size every subtree in the fetched data, bottom-up, in one pass.
+ *
+ * Counts follow the internal `left`/`right` links, so they cover every row that
+ * was fetched, not just the levels drawn: the admin read holds the whole
+ * network, so a node drawn at the depth limit still reports its real team.
+ *
+ * `isCut(node)` says whether a node's own children were left unfetched. Any
+ * subtree containing such a node is marked `cut`, and its size is a lower
+ * bound rather than a total.
+ *
+ * Iterative, with a `seen` guard, because a corrupted placement chain could
+ * form a cycle. The database forbids one (`members_no_placement_cycle`), but a
+ * hover card is no reason to hang the tab if that ever fails: a revisited node
+ * contributes nothing and the walk ends.
+ *
+ * @returns {Map<object, {size: number, edge: boolean, cut: boolean}>}
+ *          `edge`: this node's own children were not fetched.
+ *          `cut`: this node or someone below it is an edge.
+ */
+function countTeams(root, isCut) {
+  const sizes = new Map()
+  const seen = new Set()
+  const stack = [{ node: root, done: false }]
+
+  while (stack.length > 0) {
+    const { node, done } = stack.pop()
+
+    if (done) {
+      const left = node.left ? sizes.get(node.left) : null
+      const right = node.right ? sizes.get(node.right) : null
+      const edge = Boolean(isCut(node))
+      sizes.set(node, {
+        size: 1 + (left?.size ?? 0) + (right?.size ?? 0),
+        edge,
+        cut: edge || Boolean(left?.cut) || Boolean(right?.cut),
+      })
+      continue
+    }
+
+    if (seen.has(node)) continue
+    seen.add(node)
+
+    stack.push({ node, done: true })
+    if (node.right) stack.push({ node: node.right, done: false })
+    if (node.left) stack.push({ node: node.left, done: false })
+  }
+
+  return sizes
+}
+
+/**
+ * The left and right team sizes for one member, or `null` when its own
+ * children were never fetched (it sits at the fetch boundary), because "0" would
+ * then be a guess.
+ *
+ * `partial` on a leg means the count is a lower bound: somebody in that leg is
+ * at the fetch boundary.
+ */
+function teamOf(node, teams) {
+  const self = teams?.get(node)
+  if (!self || self.edge) return null
+
+  const left = node.left ? teams.get(node.left) : null
+  const right = node.right ? teams.get(node.right) : null
+
+  return {
+    left: { count: left?.size ?? 0, partial: Boolean(left?.cut) },
+    right: { count: right?.size ?? 0, partial: Boolean(right?.cut) },
+  }
 }
 
 /** An empty slot: not a member, and marked so the renderer can tell. */
@@ -143,7 +223,8 @@ function vacant(parentCode, leg, depth) {
  *
  * @param {Array<{id: string, member_code: string, full_name: string,
  *                status: string, leg: string|null,
- *                placement_parent_id: string|null, sponsor_id: string|null}>} rows
+ *                placement_parent_id: string|null, sponsor_id: string|null,
+ *                created_at?: string}>} rows
  * @param {object} [options]
  * @param {number} [options.maxDepth]  How deep to draw. Default 6.
  * @returns {object|null}
@@ -160,6 +241,7 @@ export function buildNetworkTree(rows, { maxDepth = 6 } = {}) {
       status: row.status,
       leg: row.leg,
       placement_parent_id: row.placement_parent_id,
+      created_at: row.created_at ?? null,
       left: null,
       right: null,
     })
@@ -183,7 +265,11 @@ export function buildNetworkTree(rows, { maxDepth = 6 } = {}) {
     else parent.left = node
   }
 
-  return toHierarchy(root, 0, maxDepth)
+  // Every member was read, so nobody's children are missing and every team
+  // count is exact, including below the levels drawn.
+  const teams = countTeams(root, () => false)
+
+  return toHierarchy(root, 0, maxDepth, teams)
 }
 
 /**

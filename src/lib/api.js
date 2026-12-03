@@ -368,7 +368,7 @@ export async function fetchMembers({ search = '', status = '', page = 0, pageSiz
 export async function fetchNetwork() {
   const { data, error } = await supabase
     .from('members')
-    .select('id, member_code, full_name, status, leg, placement_parent_id, sponsor_id')
+    .select('id, member_code, full_name, status, leg, placement_parent_id, sponsor_id, created_at')
     .order('created_at', { ascending: true })
 
   if (error) throw error

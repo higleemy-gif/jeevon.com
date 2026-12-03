@@ -1,0 +1,86 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`markup > matches the recorded member circle and open slot > member circle 1`] = `
+<g
+  aria-label="Somanath Kousalya, JEE100003, Active"
+  class="jeevon-node cursor-pointer"
+  data-tone="active"
+  data-tree-node="member"
+  role="button"
+  tabindex="0"
+>
+  <g
+    class="jeevon-node-avatar"
+  >
+    <circle
+      class="jeevon-avatar jeevon-avatar--active"
+      r="30.5"
+    />
+    <text
+      class="jeevon-avatar-initials"
+      dy="0.35em"
+      font-size="21"
+      text-anchor="middle"
+    >
+      SK
+    </text>
+  </g>
+  <text
+    class="jeevon-tree-label jeevon-tree-label--code"
+    data-tone="active"
+    font-size="12"
+    text-anchor="middle"
+    y="50"
+  >
+    JEE100003
+  </text>
+  <text
+    class="jeevon-tree-label jeevon-tree-label--name"
+    font-size="11"
+    text-anchor="middle"
+    y="65"
+  >
+    Somanath Kousalya
+  </text>
+</g>
+`;
+
+exports[`markup > matches the recorded member circle and open slot > open slot 1`] = `
+<g
+  aria-label="Open slot on the right of JEE100004"
+  class="jeevon-node jeevon-node--vacant cursor-pointer"
+  data-leg="right"
+  data-tree-node="vacant"
+  role="button"
+  tabindex="0"
+>
+  <g
+    class="jeevon-node-avatar"
+  >
+    <circle
+      class="jeevon-slot"
+      r="31"
+    />
+    <path
+      class="jeevon-slot-plus"
+      d="M-9.6,0 H9.6 M0,-9.6 V9.6"
+    />
+  </g>
+  <text
+    class="jeevon-tree-label jeevon-tree-label--slot"
+    font-size="12"
+    text-anchor="middle"
+    y="50"
+  >
+    Open slot
+  </text>
+  <text
+    class="jeevon-tree-label jeevon-tree-label--leg"
+    font-size="11"
+    text-anchor="middle"
+    y="65"
+  >
+    Right
+  </text>
+</g>
+`;

@@ -147,29 +147,90 @@
   stroke-width: 0;
 }
 
+/* The circle colours, in one place. The site palette has no orange or neutral
+   grey, so those come from Tailwind's default palette, spelt out as hex because
+   Tailwind only emits a default-palette variable when a utility uses it.
+   White initials on each fill reach at least 3:1, the contrast floor for large
+   bold text. The -text tones colour the Member ID under each circle. */
+.jeevon-tree {
+  --tree-active: var(--color-sage-600);
+  --tree-active-ring: var(--color-sage-300);
+  --tree-active-text: var(--color-sage-700);
+  --tree-pending: #ea580c;      /* orange-600 */
+  --tree-pending-ring: #fdba74; /* orange-300 */
+  --tree-pending-text: #c2410c; /* orange-700 */
+  --tree-blocked: #6b7280;      /* gray-500 */
+  --tree-blocked-ring: #d1d5db; /* gray-300 */
+  --tree-blocked-text: #4b5563; /* gray-600 */
+  --tree-root-ring: #d4a017;    /* gold */
+  --tree-slot: #b9bdb5;
+}
+
 .jeevon-tree .rd3t-link,
 .jeevon-tree .rd3t-link.jeevon-tree-link {
   fill: none;
-  stroke: var(--color-sand);
+  stroke: var(--color-sage-200);
   stroke-width: 1.5;
 }
 
-/* Belt and braces for R6.5/R6.7: even if a future library version strokes text
-   directly, a label never carries a stroke and never exceeds Normal_Weight. */
+/* Belt and braces: even if a future library version strokes text directly, a
+   label never carries a stroke, so its weight is the font-weight below and not
+   an inherited outline. The Member ID is bold on purpose. */
 .jeevon-tree .jeevon-tree-label {
   stroke: none;
   stroke-width: 0;
   paint-order: fill;
   font-family: inherit;
 }
-.jeevon-tree .jeevon-tree-label--code { font-weight: 500; fill: var(--color-sage-700); }
-.jeevon-tree .jeevon-tree-label--name { font-weight: 400; fill: var(--color-muted); }
-.jeevon-tree .jeevon-tree-label--slot { font-weight: 500; fill: var(--color-muted); }
+.jeevon-tree .jeevon-tree-label--code { font-weight: 700; fill: var(--color-ink); }
+.jeevon-tree .jeevon-tree-label--code[data-tone='active']  { fill: var(--tree-active-text); }
+.jeevon-tree .jeevon-tree-label--code[data-tone='pending'] { fill: var(--tree-pending-text); }
+.jeevon-tree .jeevon-tree-label--code[data-tone='blocked'] { fill: var(--tree-blocked-text); }
+.jeevon-tree .jeevon-tree-label--name { font-weight: 400; fill: var(--color-ink-soft); }
+.jeevon-tree .jeevon-tree-label--slot { font-weight: 600; fill: var(--color-muted); }
 .jeevon-tree .jeevon-tree-label--leg  { font-weight: 400; fill: var(--color-muted); }
 
-.jeevon-tree .jeevon-node-card        { fill: var(--color-ivory);   stroke: var(--color-sand); stroke-width: 1; }
-.jeevon-tree .jeevon-node-card--root  { fill: var(--color-sage-50); stroke: var(--color-sage-400); stroke-width: 1.5; }
-.jeevon-tree .jeevon-node-card--vacant{ fill: var(--color-cream);   stroke: var(--color-sage-200); stroke-width: 1; stroke-dasharray: 4 4; }
-.jeevon-tree .jeevon-node-card--selected { stroke-width: 2.5; }
-.jeevon-tree .jeevon-node-card--member.jeevon-node-card--selected { fill: var(--color-sage-100); }
-.jeevon-tree .jeevon-node-card--vacant.jeevon-node-card--selected { fill: var(--color-sage-50); }
+/* A member circle: status fill, 3 px ring (keep in step with AVATAR.ring in
+   src/lib/treeView.js, which sizes the circle so the ring's outer edge is the
+   stated diameter). The tree's own root swaps its ring for gold. */
+.jeevon-tree .jeevon-avatar { stroke-width: 3; }
+.jeevon-tree .jeevon-avatar--active  { fill: var(--tree-active);  stroke: var(--tree-active-ring); }
+.jeevon-tree .jeevon-avatar--pending { fill: var(--tree-pending); stroke: var(--tree-pending-ring); }
+.jeevon-tree .jeevon-avatar--blocked { fill: var(--tree-blocked); stroke: var(--tree-blocked-ring); }
+.jeevon-tree .jeevon-avatar--root    { stroke: var(--tree-root-ring); }
+.jeevon-tree .jeevon-avatar--swatch  { stroke-width: 2; }
+
+.jeevon-tree .jeevon-avatar-initials {
+  fill: #fff;
+  stroke: none;
+  font-weight: 700;
+  font-family: inherit;
+  letter-spacing: 0.02em;
+}
+.jeevon-tree .jeevon-avatar-icon { fill: none; stroke: #fff; stroke-width: 1.8; stroke-linecap: round; }
+
+/* An open slot: same size, dashed, empty, with a plus. */
+.jeevon-tree .jeevon-slot { fill: var(--color-ivory); stroke: var(--tree-slot); stroke-width: 2; stroke-dasharray: 5 4; }
+.jeevon-tree .jeevon-slot-plus { fill: none; stroke: var(--tree-slot); stroke-width: 2.5; stroke-linecap: round; }
+.jeevon-tree .jeevon-slot--swatch { stroke-width: 1.5; stroke-dasharray: 3 2; }
+.jeevon-tree .jeevon-slot-plus.jeevon-slot--swatch { stroke-dasharray: none; }
+
+/* The last node tapped. */
+.jeevon-tree .jeevon-node-halo { fill: none; stroke: var(--color-sage-700); stroke-width: 2; }
+
+/* Hover, keyboard focus and tap: a 5% lift on the circle only, so the labels
+   and the connectors stay where they are. */
+.jeevon-tree .jeevon-node-avatar {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 150ms ease-out;
+}
+.jeevon-tree .jeevon-node:hover .jeevon-node-avatar,
+.jeevon-tree .jeevon-node:focus-visible .jeevon-node-avatar {
+  transform: scale(1.05);
+}
+
+/* The status dot in the hover card. */
+.jeevon-tree .jeevon-dot--active  { background-color: var(--tree-active); }
+.jeevon-tree .jeevon-dot--pending { background-color: var(--tree-pending); }
+.jeevon-tree .jeevon-dot--blocked { background-color: var(--tree-blocked); }
