@@ -3,9 +3,15 @@ import { Link, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { useQuery } from '../../hooks/useQuery'
 import { fetchMyMember } from '../../lib/api'
-import { BRAND } from '../../config/site'
+import { copyText } from '../../lib/clipboard'
+import { buildReferralLink } from '../../lib/referral'
+import { BRAND, WHATSAPP_NUMBER } from '../../config/site'
+import AccountMenu from '../account/AccountMenu'
 import {
+  BankIcon,
   CloseIcon,
+  KeyIcon,
+  LinkIcon,
   LockIcon,
   MenuIcon,
   TicketIcon,
@@ -13,8 +19,9 @@ import {
   UserIcon,
   UsersIcon,
   WalletIcon,
+  WhatsAppIcon,
 } from '../icons'
-import { Button, QueryState } from '../ui/Panel'
+import { QueryState } from '../ui/Panel'
 
 /**
  * The shell every member screen renders inside.
@@ -78,6 +85,51 @@ function navClasses({ isActive }) {
   }`
 }
 
+/**
+ * The account menu's entries for a member. Sign out is added by the menu
+ * itself, as the last group.
+ *
+ * "Copy referral link" copies exactly what the Overview's referral panel shows
+ * before a placement is picked: `/register?ref=<Member ID>`.
+ */
+function memberMenuSections(memberCode) {
+  const referralLink = buildReferralLink(memberCode)
+  const helpText = memberCode
+    ? `Hello Jeevon, I need help with my account (Member ID ${memberCode}).`
+    : 'Hello Jeevon, I need help with my account.'
+
+  return [
+    [
+      { key: 'profile', label: 'My profile', icon: UserIcon, to: '/dashboard/profile' },
+      { key: 'wallet', label: 'Wallet', icon: WalletIcon, to: '/dashboard/wallet' },
+      {
+        key: 'referral',
+        label: 'Copy referral link',
+        icon: LinkIcon,
+        onSelect: async () =>
+          (await copyText(referralLink))
+            ? 'Link copied'
+            : 'Could not copy. Copy it from the Overview page.',
+      },
+      {
+        key: 'bank',
+        label: 'Bank & KYC details',
+        icon: BankIcon,
+        to: { pathname: '/dashboard/profile', hash: '#bank-details' },
+      },
+      { key: 'password', label: 'Change password', icon: KeyIcon, action: 'change-password' },
+    ],
+    [
+      {
+        key: 'help',
+        label: 'Help & support',
+        icon: WhatsAppIcon,
+        href: `https://wa.me/${WHATSAPP_NUMBER}?text=${encodeURIComponent(helpText)}`,
+      },
+    ],
+  ]
+}
+
 /* -------------------------------------------------------------------------- */
 /* The layout                                                                 */
 /* -------------------------------------------------------------------------- */
@@ -113,6 +165,9 @@ export default function DashboardLayout() {
     [row, status, reloadMember, loading],
   )
 
+  const memberCode = row?.member_code ?? liveMember?.memberCode ?? null
+  const sections = useMemo(() => memberMenuSections(memberCode), [memberCode])
+
   return (
     <div className="min-h-screen bg-cream/40">
       {/* ---- Top bar ------------------------------------------------- */}
@@ -128,20 +183,7 @@ export default function DashboardLayout() {
             />
           </Link>
 
-          <div className="flex items-center gap-3">
-            {/* The Member ID, visible on every screen. R19.2 asks for it on the
-                overview; putting it in the chrome means a member reading it out
-                over the phone does not have to navigate to find it. */}
-            {row?.member_code && (
-              <span className="hidden rounded-full border border-sand bg-cream px-4 py-2 font-mono text-sm font-semibold text-ink sm:inline">
-                {row.member_code}
-              </span>
-            )}
-
-            <Button variant="secondary" size="sm" onClick={() => signOut()}>
-              Sign out
-            </Button>
-
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
@@ -152,6 +194,16 @@ export default function DashboardLayout() {
             >
               {menuOpen ? <CloseIcon className="size-6" /> : <MenuIcon className="size-6" />}
             </button>
+
+            {/* The Member ID is still one tap away on every screen (R19.2):
+                it heads the account menu, with a copy button. */}
+            <AccountMenu
+              name={row?.full_name ?? null}
+              memberCode={memberCode}
+              status={status}
+              sections={sections}
+              onSignOut={() => signOut()}
+            />
           </div>
         </div>
       </header>

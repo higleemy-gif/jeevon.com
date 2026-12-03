@@ -2,8 +2,17 @@ import { useState } from 'react'
 import { Link, NavLink, Outlet } from 'react-router'
 import { useAuth } from '../../hooks/useAuth'
 import { BRAND } from '../../config/site'
-import { BankIcon, CloseIcon, MenuIcon, TicketIcon, TreeIcon, UsersIcon, WalletIcon } from '../icons'
-import { Button } from '../ui/Panel'
+import AccountMenu from '../account/AccountMenu'
+import {
+  BankIcon,
+  CloseIcon,
+  KeyIcon,
+  MenuIcon,
+  TicketIcon,
+  TreeIcon,
+  UsersIcon,
+  WalletIcon,
+} from '../icons'
 
 /**
  * The administrator console shell.
@@ -35,9 +44,19 @@ function navClasses({ isActive }) {
   }`
 }
 
+/** The administrator's account menu: change password, then sign out. */
+const ADMIN_MENU_SECTIONS = Object.freeze([
+  [{ key: 'password', label: 'Change password', icon: KeyIcon, action: 'change-password' }],
+])
+
 export default function AdminLayout() {
-  const { signOut } = useAuth()
+  const { user, signOut } = useAuth()
   const [menuOpen, setMenuOpen] = useState(false)
+
+  // An administrator has no `members` row, so the name, if any, comes from the
+  // auth user's metadata. Without one the menu shows the email address.
+  const metadata = user?.user_metadata ?? {}
+  const adminName = metadata.full_name || metadata.name || null
 
   return (
     <div className="min-h-screen bg-cream/40">
@@ -58,14 +77,7 @@ export default function AdminLayout() {
             </span>
           </div>
 
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => signOut()}
-              className="rounded-full border border-ivory/25 px-4 py-2 text-sm font-semibold text-ivory transition-colors hover:bg-ivory/10"
-            >
-              Sign out
-            </button>
+          <div className="flex items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => setMenuOpen((open) => !open)}
@@ -76,6 +88,15 @@ export default function AdminLayout() {
             >
               {menuOpen ? <CloseIcon className="size-6" /> : <MenuIcon className="size-6" />}
             </button>
+
+            <AccountMenu
+              name={adminName}
+              email={user?.email ?? null}
+              roleLabel="Administrator"
+              sections={ADMIN_MENU_SECTIONS}
+              tone="dark"
+              onSignOut={() => signOut()}
+            />
           </div>
         </div>
       </header>

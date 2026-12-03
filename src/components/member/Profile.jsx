@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { useLocation } from 'react-router'
 import { useMutation } from '../../hooks/useQuery'
 import { updateMyProfile } from '../../lib/api'
 import { toDateInputValue } from '../../lib/dates'
@@ -62,6 +63,8 @@ const SECTIONS = [
   },
   {
     title: 'Bank details',
+    // The account menu's "Bank & KYC details" entry links here.
+    anchor: 'bank-details',
     // No longer a future concern: the weekly payout run SKIPS a member whose
     // account number or IFSC is missing, and their balance waits in the wallet
     // until they fill these in. The blurb says so, because "needed before
@@ -105,6 +108,18 @@ function toFormValues(member) {
 export default function Profile() {
   const { member, status, reloadMember } = useMember()
   const uid = useId()
+  const location = useLocation()
+
+  // React Router does not scroll to a `#hash`. `/dashboard/profile#bank-details`
+  // comes from the account menu, and keyed on `location.key` so choosing it
+  // again while already on this page scrolls again.
+  useEffect(() => {
+    if (!location.hash) return
+    const target = document.getElementById(decodeURIComponent(location.hash.slice(1)))
+    if (!target) return
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    target.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' })
+  }, [location.hash, location.key])
 
   const [values, setValues] = useState(() => toFormValues(member))
 
@@ -184,7 +199,11 @@ export default function Profile() {
 
           <form onSubmit={handleSubmit} noValidate>
             {SECTIONS.map((section, index) => (
-              <fieldset key={section.title} className={index === 0 ? '' : 'mt-10'}>
+              <fieldset
+                key={section.title}
+                id={section.anchor}
+                className={index === 0 ? '' : 'mt-10'}
+              >
                 <legend className="text-xs font-semibold tracking-[0.18em] text-sage-600 uppercase">
                   {section.title}
                 </legend>

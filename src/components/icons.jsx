@@ -349,3 +349,56 @@ export function UserIcon(props) {
     </Icon>
   )
 }
+
+/* -------------------------------------------------------------------------- */
+/* Account menu                                                               */
+/* -------------------------------------------------------------------------- */
+
+/** The account menu trigger's open/closed affordance. */
+export function ChevronDownIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="m6 9 6 6 6-6" />
+    </Icon>
+  )
+}
+
+/** A confirmed copy. */
+export function CheckIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="m5 12.5 4.5 4.5L19 7.5" />
+    </Icon>
+  )
+}
+
+/** Copy the referral link. */
+export function LinkIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1" />
+      <path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1" />
+    </Icon>
+  )
+}
+
+/** Change password. */
+export function KeyIcon(props) {
+  return (
+    <Icon {...props}>
+      <circle cx="8" cy="15" r="3.5" />
+      <path d="m10.5 12.5 8-8" />
+      <path d="m16 7 2.5 2.5M14 9l1.5 1.5" />
+    </Icon>
+  )
+}
+
+/** Sign out. */
+export function LogOutIcon(props) {
+  return (
+    <Icon {...props}>
+      <path d="M14 4.5H7.5a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2H14" />
+      <path d="M10.5 12h10M17 8.5l3.5 3.5-3.5 3.5" />
+    </Icon>
+  )
+}
