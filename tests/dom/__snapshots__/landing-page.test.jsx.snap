@@ -973,7 +973,7 @@ exports[`landing page (R2.2 baseline) > renders the full page identically to the
           </p>
         </div>
         <ul
-          class="mx-auto mt-12 grid max-w-4xl gap-6 sm:mt-14 sm:grid-cols-2 sm:gap-8 lg:grid-cols-3"
+          class="mx-auto mt-12 grid max-w-5xl gap-6 sm:mt-14 sm:grid-cols-2 sm:gap-8 lg:grid-cols-4"
         >
           <li
             class="reveal group overflow-hidden rounded-3xl border border-sand/80 bg-ivory shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
@@ -1052,6 +1052,43 @@ exports[`landing page (R2.2 baseline) > renders the full page identically to the
             class="reveal group overflow-hidden rounded-3xl border border-sand/80 bg-ivory shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
             data-revealed="true"
             style="transition-delay: 180ms;"
+          >
+            <div
+              class="relative aspect-square overflow-hidden bg-cream"
+            >
+              <img
+                alt="Gopala Bibhor"
+                class="size-full object-cover object-top transition-transform duration-500 group-hover:scale-[1.03]"
+                decoding="async"
+                height="1254"
+                loading="lazy"
+                src="/team/gopala-bibhor.jpg"
+                width="1254"
+              />
+              <div
+                aria-hidden="true"
+                class="pointer-events-none absolute inset-x-0 bottom-0 h-1/4 bg-gradient-to-t from-ivory/70 to-transparent"
+              />
+            </div>
+            <div
+              class="p-6 text-center"
+            >
+              <h3
+                class="text-xl"
+              >
+                Gopala Bibhor
+              </h3>
+              <p
+                class="mt-2 text-xs font-semibold tracking-[0.18em] text-sage-600 uppercase"
+              >
+                Operation Head
+              </p>
+            </div>
+          </li>
+          <li
+            class="reveal group overflow-hidden rounded-3xl border border-sand/80 bg-ivory shadow-soft transition-all duration-300 hover:-translate-y-1 hover:border-sage-200 hover:shadow-lift"
+            data-revealed="true"
+            style="transition-delay: 270ms;"
           >
             <div
               class="relative aspect-square overflow-hidden bg-cream"

@@ -54,6 +54,7 @@ const ANCHOR_IDS = ['products', 'about', 'team', 'contact']
 const TEAM = [
   { name: 'Rajesh Bidika', role: 'CEO' },
   { name: 'Lingaraj Sikha', role: 'Management Head' },
+  { name: 'Gopala Bibhor', role: 'Operation Head' },
   { name: 'Naik Takri', role: 'Advisor' },
 ]
 
@@ -232,7 +233,7 @@ describe('landing page (R2.2 baseline)', () => {
   /* 4. The team section                                                */
   /* ------------------------------------------------------------------ */
 
-  it('renders the three team members with their titles and photos', async () => {
+  it('renders the four team members with their titles and photos', async () => {
     await renderLandingPage()
 
     const section = document.querySelector('#team')
@@ -257,7 +258,7 @@ describe('landing page (R2.2 baseline)', () => {
       expect(photo).toHaveAttribute('loading', 'lazy')
     }
 
-    // Display order is CEO, then Management Head, then Advisor.
+    // Display order is CEO, Management Head, Operation Head, then Advisor.
     const names = scoped
       .getAllByRole('heading', { level: 3 })
       .map((heading) => heading.textContent.trim())
